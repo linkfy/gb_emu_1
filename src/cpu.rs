@@ -19,6 +19,6 @@ impl CPU {
     }
 
     pub fn step(&mut self) {
-        println!("CPU is ready!");
+        println!("Step!");
     }
 }
