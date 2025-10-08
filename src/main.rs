@@ -1,6 +1,7 @@
 //http://marc.rawer.de/Gameboy/Docs/GBCPUman.pdf
 mod cpu;
 mod memory;
+mod rom;
 
 use cpu::CPU;
 use memory::MMU;
