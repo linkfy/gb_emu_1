@@ -2,22 +2,29 @@
 mod cpu;
 mod memory;
 mod rom;
+mod instructions;
 
 use std::io::{self, Read};
+use std::path::{Path};
 
 use cpu::CPU;
 use memory::MMU;
+use rom::ROM;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>>{
     const KB_32: usize = 32 * 1024;
-    let mut cpu = CPU::new();
     let mmu: MMU = MMU::new();
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/cpu_instrs.gb");
+    let rom: ROM = ROM::open(rom_path)?;
+    let mut cpu = CPU::new(&rom);
     while true {
-
+        // Decode instruction
         cpu.step();
         let mut _buf = String::new();
         let _ = io::stdin().read_line(&mut _buf);
-    }
+    };
+    Ok(())
+
     //let result: u8 = mmu.read(KB_32 as u16);
     //println!("Read value: {}",result);
 }
