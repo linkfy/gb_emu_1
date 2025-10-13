@@ -21,8 +21,8 @@ impl<'a> CPU<'a> {
         CPU {
             pc: 0x0100, 
             sp: 0xFFFE, 
-            af: 0x0, bc: 0x0,
-            de: 0x0, hl: 0x0,
+            af: 0x01B0, bc: 0x0013,
+            de: 0x00D8, hl: 0x014D,
             rom: rom,
             cycles: 0,
         }
