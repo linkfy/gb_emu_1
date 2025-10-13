@@ -14,7 +14,7 @@ use rom::ROM;
 fn main() -> Result<(), Box<dyn std::error::Error>>{
     const KB_32: usize = 32 * 1024;
     let mmu: MMU = MMU::new();
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/cpu_instrs.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/01-special.gb");
     let rom: ROM = ROM::open(rom_path)?;
     let mut cpu = CPU::new(&rom);
     while true {
