@@ -14,6 +14,7 @@ pub struct CPU<'a> {
     pub bc: u16,
     pub de: u16,
     pub hl: u16,
+    pub ime: bool,
     mmu: &'a mut MMU<'a>,
     cycles: u16,
 }
@@ -55,6 +56,7 @@ impl<'a> CPU<'a> {
             sp: 0xFFFE, 
             af: 0x01B0, bc: 0x0013,
             de: 0x00D8, hl: 0x014D,
+            ime: false,
             mmu: mmu,
             cycles: 0,
         }
@@ -144,6 +146,7 @@ impl<'a> CPU<'a> {
 
         if instr.name == "UNDEFINED" {
             println!("[!] Unimplemented opcode 0x{:02X}", opcode);
+            while(true) {}
         }
 
         println!(
@@ -170,11 +173,29 @@ impl<'a> CPU<'a> {
         );
     }
 
+    fn push_word_stack(&mut self, value: u16) {
+        self.sp = self.sp.wrapping_sub(1);
+        self.set_addr(self.sp, (value >> 8) as u8);
+        self.sp = self.sp.wrapping_sub(1);
+        self.set_addr(self.sp, (value & 0xFF) as u8);
+    }
+
 
     fn execute_opcode(&mut self, opcode: u8) {
         match opcode {
             0x00 => {}, // NOP
-            0xE => { // LD c, d8
+            0x0D => { // DEC C
+               //              Z N H     C
+                // Doing flags Z 1 8-bit -
+                let old = self.get_c();
+                let new_val = old.wrapping_sub(1);
+                self.set_c(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
+
+            }
+            0x0E => { // LD c, d8
                 let val = self.fetch_byte();
                 self.set_c(val);
             }
@@ -184,16 +205,34 @@ impl<'a> CPU<'a> {
             0x12 => { // LD (DE), A
                 self.set_addr(self.de, self.get_a());
             },
+            0x14 => { //INC D
+                //             Z N H     C
+                // Doing flags Z 0 8-bit -
+                let old = self.get_d();
+                let new_val = old.wrapping_add(1);
+                self.set_d(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+            },
             0x1C => { // INC E
                 //                   Z N H     C
-                // TODO: Doing flags Z 0 8-bit -
-                let new_val = self.get_e().wrapping_add(1);
+                // Doing flags Z 0 8-bit -
+                let old = self.get_e();
+                let new_val = old.wrapping_add(1);
                 self.set_e(new_val);
                 self.set_flag_z(new_val == 0);
                 self.set_flag_n(false);
-                self.set_flag_h((self.get_e() & 0x0F) + 1 > 0x0F);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
                 
 
+            },
+            0x20 => { //JR NZ, s8
+                let val:i8 = self.fetch_byte() as i8;
+                if !self.get_flag_z() {
+                    // Use i16 to avoid overflow in sum
+                    self.pc = ((self.pc as i16) + (val as i16)) as u16;
+                }
             },
             0x21 => {   //LD HL, d16
                 self.hl = self.fetch_word();
@@ -202,15 +241,73 @@ impl<'a> CPU<'a> {
                 let val = self.get_addr(self.hl);
                 self.hl+=1;
                 self.set_a(val);
-            }
+            },
+            0x31 => { // LD SP, d16
+                let val = self.fetch_word(); // Get 2 inmediate data
+                self.sp = val;
+            },
+            0x3E => { // LD a, d8
+                let val = self.fetch_byte();
+                self.set_a(val);
+
+            },
             0x47 => { // LD b, A
                 self.set_b(self.get_a());
-            }
+            },
+            0x78 => { // LD a, B
+                self.set_a(self.get_b());
+            },
+            0x79 => { // LD a, C
+                self.set_a(self.get_c());
+            },
+            0x7A => { // LD a, D
+                self.set_a(self.get_d());
+            },
+            0x7B => { // LD a, E
+                self.set_a(self.get_e());
+            },
+            0x7C => { // LD a, H
+                self.set_a(self.get_h());
+            },
+            0x7D => { // LD a, L
+                self.set_a(self.get_l());
+            },
             0xC3 => { // JP a16
                 let addr = self.fetch_word();
                 self.pc = addr;
             },
-            _ => {println!("Unimplemented opcode 0x{:02X}", opcode)}
+            0xCD => { // CALL a16
+                let addr = self.fetch_word();
+                let ret_addr = self.pc;
+                // Push PC+2 (return address) and jump to a16
+                self.push_word_stack(ret_addr);
+                self.pc = addr;
+            },
+            0xE0 => { // LD (a8), A 
+                // Store the contents of register A in the internal RAM, port register, 
+                // or mode register at the address in the range 0xFF00-0xFFFF 
+                // specified by the 8-bit immediate operand a8.
+
+                //Note: Should specify a 16-bit address in the mnemonic portion for a8, 
+                // although the immediate operand only has the lower-order 8 bits.
+                let addr_lo = self.fetch_byte();
+                let addr: u16 = 0xff00 + (addr_lo as u16);
+                self.set_addr(addr, self.get_a());
+
+            },
+            0xEA => { // LD (a16), A
+                let value = self.fetch_word();
+                self.set_addr(value, self.get_a());
+            },
+            0xF3 => { // DI
+                self.ime = false;
+
+            },
+            0xFB => { // EI
+                self.ime = true;
+
+            },
+            _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
         }
 
         self.show_registers();

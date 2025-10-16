@@ -20,8 +20,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     while true {
         // Decode instruction
         cpu.step();
-        let mut _buf = String::new();
-        let _ = io::stdin().read_line(&mut _buf);
+        // let mut _buf = String::new();
+        // let _ = io::stdin().read_line(&mut _buf);
     };
     Ok(())
 

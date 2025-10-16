@@ -17,7 +17,7 @@ impl Serial {
         }
     }
 
-    pub fn write(&self, addr: u16, value: u8) {
+    pub fn write(&mut self, addr: u16, value: u8) {
         match addr {
             0xFF01 => self.sb = value,
             0xFF02 => self.write_control(value),

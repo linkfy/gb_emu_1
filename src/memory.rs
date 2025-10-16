@@ -4,6 +4,12 @@ use crate::rom::ROM;
 
 pub struct MMU<'a> {
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
+    pub tac: u8, // 0xFF07
+    pub iflag: u8, // 0xFF0F
+    pub nr50: u8, // 0xFF24
+    pub nr51: u8, // 0xFF25
+    pub nr52: u8, // 0xFF26
+    pub ie: u8, // 0xFFFF
     rom: &'a ROM,
 }
 
@@ -11,6 +17,12 @@ impl<'a> MMU<'a> {
     pub fn new(rom: &'a ROM) -> Self {
         MMU { 
             ram: [0; 0x2000],
+            tac: 0x0,
+            iflag: 0x0,
+            nr50: 0x00,
+            nr51: 0x00,
+            nr52: 0xF1, // Bits 4-6 = 1, bit 7 = 1 (Sound enabled)
+            ie: 0x0,
             rom,
         }
     }
@@ -34,12 +46,19 @@ impl<'a> MMU<'a> {
             0xFE00 ..=0xFE9F => {panic!("FETCH_BYTE: OAM not implemented");}, // Sprite Attrib Memory (OAM)
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF4B => { // I/O PORTS
-                panic!("FETCH_BYTE: Not implemented MMU I/O PORTS"); 
+                match addr {
+                    0xFF07 => self.tac,
+                    0xFF24 => self.nr50,
+                    0xFF25 => self.nr51,
+                    0xFF26 => self.nr52,
+                    0xFF0F => self.iflag,
+                    _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
+                }
             },
             0xFF4C ..=0xFF7C => {0x0}, //Empty but unusuable for I/O
             0xFF80 ..=0xFFFE => {panic!("FETCH_BYTE: Not implemented HRAM");},
             0xFFFF => {
-                panic!("FETCH_BYTE: Not implemented MMU Enable Register");  
+                self.ie
             }
             _ => {
                 panic!("FETCH_BYTE: Not implemented MMU unexpected area");
@@ -67,12 +86,21 @@ impl<'a> MMU<'a> {
             0xFE00 ..=0xFE9F =>  {panic!("SET_BYTE: OAM not implemented");},// Sprite Attrib Memory (OAM)
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF4B => { // I/O PORTS
-                panic!("SET_BYTE: Not implemented MMU I/O PORTS"); 
+                match addr {
+                    0xFF07 => self.tac = value | 0xF8, // Bits 3-7 should be readed as 1
+                    // Only write on bit 7, bits 0-3 read only (bits 6-4 not used always 1):
+                    0xFF24 => self.nr50 = value,
+                    0xFF25 => self.nr51 = value,
+                    0xFF26 => self.nr52 = (value & 0b1000_0000) | 0b0111_0000,
+                    0xFF0F => self.iflag = value | 0xE0, // Bits 5-7 should be 1
+                    _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
+                }
             },
             0xFF4C ..=0xFF7C => {}, //Empty but unusuable for I/O
             0xFF80 ..=0xFFFE => {panic!("SET_BYTE: Not implemented HRAM"); },
             0xFFFF => {
-                 panic!("SET_BYTE: Not implemented MMU Enable Register");  
+                self.ie = value | 0xE0; // Bits 5-7 should be 1
+             
             }
             _ => {
                 panic!("SET_BYTE: Not implemented MMU unexpected area");
