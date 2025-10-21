@@ -228,6 +228,20 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
 
             },
+            0x06 => { // LD B, d8
+                let value = self.fetch_byte();
+                self.set_b(value);
+            },
+            0x0C => { // INC C
+                // Z 0 8-bit -
+                let old = self.get_c();
+                let new_val = old.wrapping_add(1);
+                self.set_c(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
+
+            },
             0x0D => { // DEC C
                //              Z N H     C
                 // Doing flags Z 1 8-bit -
@@ -262,6 +276,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
             },
+            0x16 => { // LD D, d8
+                let value = self.fetch_byte();
+                self.set_d(value);
+            },
             0x18 => { // JR s8
                 // Jump relative signed 8bits
                 let offset: i8 = self.fetch_byte() as i8;
@@ -278,7 +296,6 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_z(new_val == 0);
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-                
 
             },
             0x20 => { //JR NZ, s8
@@ -304,6 +321,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
             },
+            0x26 => { // LD H, d8
+                let value = self.fetch_byte();
+                self.set_h(value);
+            },
             0x28 => { // JR Z, s8
                 let offset: i8 = self.fetch_byte() as i8;
                 if self.get_flag_z() == true {
@@ -315,6 +336,16 @@ ima = {:04X}\t rom = {:04X}
                 let val = self.get_addr(self.hl);
                 self.hl+=1;
                 self.set_a(val);
+            },
+            0x2C => { // INC L
+                // Z 0 8-bit -
+                let old = self.get_l();
+                let new_val = old.wrapping_add(1);
+                self.set_l(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
+                
             },
             0x31 => { // LD SP, d16
                 let val = self.fetch_word(); // Get 2 inmediate data
@@ -329,6 +360,16 @@ ima = {:04X}\t rom = {:04X}
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
             },
+            0x3C => { // INC A
+                // Z 0 8-bit -
+                let old = self.get_a();
+                let new_val = old.wrapping_add(1);
+                self.set_a(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
+
+            },
             0x3E => { // LD a, d8
                 let val = self.fetch_byte();
                 self.set_a(val);
@@ -336,6 +377,34 @@ ima = {:04X}\t rom = {:04X}
             },
             0x47 => { // LD b, A
                 self.set_b(self.get_a());
+            },
+            0x70 => { // LD (HL), B
+                let value = self.get_b();
+                self.set_addr(self.hl, value);
+            },
+            0x71 => { // LD (HL), C
+                let value = self.get_c();
+                self.set_addr(self.hl, value);
+            },
+            0x72 => { // LD (HL), D
+                let value = self.get_d();
+                self.set_addr(self.hl, value);
+            },
+            0x73 => { // LD (HL), E
+                let value = self.get_e();
+                self.set_addr(self.hl, value);
+            },
+            0x74 => { // LD (HL), H
+                let value = self.get_h();
+                self.set_addr(self.hl, value);
+            },
+            0x75 => { // LD (HL), L
+                let value = self.get_l();
+                self.set_addr(self.hl, value);
+            },
+            0x77 => { // LD (HL), A
+                let value = self.get_a();
+                self.set_addr(self.hl, value);
             },
             0x78 => { // LD a, B
                 self.set_a(self.get_b());

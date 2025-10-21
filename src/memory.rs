@@ -3,6 +3,7 @@ use core::panic;
 use crate::rom::ROM;
 
 pub struct MMU<'a> {
+    pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
     pub tac: u8, // 0xFF07
@@ -19,6 +20,7 @@ pub struct MMU<'a> {
 impl<'a> MMU<'a> {
     pub fn new(rom: &'a ROM) -> Self {
         MMU { 
+            vram: [0; 0x2000],
             ram: [0; 0x2000],
             hram: [0; 0x7F],
             tac: 0x0,
@@ -41,9 +43,7 @@ impl<'a> MMU<'a> {
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
                 self.rom.data[addr as usize] // By default get rom data at the moment // TODO 
             },
-            0x8000 ..=0x9FFF => { // Video RAM
-                panic!("FETCH_BYTE: Not implemented video ram"); 
-            },
+            0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
                 panic!("FETCH_BYTE: Not implemented switchable ram bank");
             },
@@ -83,9 +83,7 @@ impl<'a> MMU<'a> {
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
                 panic!("SET BYTE: Trying to write to ROM");
             },
-            0x8000 ..=0x9FFF => { // Video RAM
-                panic!("SET_BYTE: Not implemented video ram"); 
-            },
+            0x8000 ..=0x9FFF => self.vram[addr as usize - 0x8000] = value, // Video RAM
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
                 panic!("SET_BYTE: Not implemented switchable ram bank");
             },
