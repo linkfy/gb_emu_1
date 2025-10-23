@@ -16,7 +16,7 @@ pub struct CPU<'a> {
     pub hl: u16,
     pub ime: bool,
     mmu: &'a mut MMU<'a>,
-    cycles: u16,
+    cycles: u64,
 }
 
 macro_rules! make_reg_accessors {
@@ -165,7 +165,7 @@ impl<'a> CPU<'a> {
             self.execute_opcode_cb();
         }
 
-        self.cycles += instr.cycles;
+        self.cycles += instr.cycles as u64;
         
 
     }
@@ -228,9 +228,23 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
 
             },
+            0x05 => { // DEC B
+                //Flags: Z 1 8-bit -
+                let old:u8 = self.get_b();
+                let new_val = old.wrapping_sub(1);
+                self.set_b(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x0);
+
+            },
             0x06 => { // LD B, d8
                 let value = self.fetch_byte();
                 self.set_b(value);
+            },
+            0x0A => { // LD A, (BC)
+                let value = self.get_addr(self.bc);
+                self.set_a(value);
             },
             0x0C => { // INC C
                 // Z 0 8-bit -
@@ -276,6 +290,16 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
             },
+            0x15 => { // DEC D
+                //Flags: Z 1 8-bit -
+                let old:u8 = self.get_d();
+                let new_val = old.wrapping_sub(1);
+                self.set_d(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x0);
+
+            },
             0x16 => { // LD D, d8
                 let value = self.fetch_byte();
                 self.set_d(value);
@@ -286,7 +310,11 @@ ima = {:04X}\t rom = {:04X}
                 // u16 to avoid overflow
                 self.pc = self.pc.wrapping_add(offset as i16 as u16);
 
-            }
+            },
+            0x1A => { // LD A, (DE)
+                let value = self.get_addr(self.de);
+                self.set_a(value);
+            },
             0x1C => { // INC E
                 //                   Z N H     C
                 // Doing flags Z 0 8-bit -
@@ -308,6 +336,11 @@ ima = {:04X}\t rom = {:04X}
             0x21 => {   //LD HL, d16
                 self.hl = self.fetch_word();
             },
+            0x22 => { //LD (HL+), A
+                let value = self.get_a();
+                self.set_addr(self.hl, value);
+                self.hl = self.hl.wrapping_add(1);
+            },
             0x23 => { //INC HL
                 self.hl = self.hl.wrapping_add(1);
             },
@@ -320,6 +353,16 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_z(new_val == 0);
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+            },
+            0x25 => { // DEC H
+                //Flags: Z 1 8-bit -
+                let old:u8 = self.get_h();
+                let new_val = old.wrapping_sub(1);
+                self.set_h(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x0);
+
             },
             0x26 => { // LD H, d8
                 let value = self.fetch_byte();
@@ -351,8 +394,32 @@ ima = {:04X}\t rom = {:04X}
                 let val = self.fetch_word(); // Get 2 inmediate data
                 self.sp = val;
             },
+            0x32 => { //LD (HL-), A
+                let value = self.get_a();
+                self.set_addr(self.hl, value);
+                self.hl = self.hl.wrapping_sub(1);
+            },
             0x33 => { //INC SP
                 self.sp = self.sp.wrapping_add(1);
+            },
+            0x34 => { //INC (HL)
+                //             Z N H     C
+                // Doing flags Z 0 8-bit -
+                let old: u8 = self.get_addr(self.hl);
+                let new_val = old.wrapping_add(1);
+                self.set_addr(self.hl, new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+            },
+            0x35 => { // DEC (HL)
+                //Flags: Z 1 8-bit -
+                let old: u8 = self.get_addr(self.hl);
+                let new_val = old.wrapping_sub(1);
+                self.set_addr(self.hl, new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x0);
             },
             0x38 => { // JR C, s8
                 let offset: i8 = self.fetch_byte() as i8;
@@ -423,6 +490,60 @@ ima = {:04X}\t rom = {:04X}
             },
             0x7D => { // LD a, L
                 self.set_a(self.get_l());
+            },
+            0xA8 => { // XOR B
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_b();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xA9 => { // XOR C
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_c();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAA => { // XOR D
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_d();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAB => { // XOR E
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_e();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAC => { // XOR H
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_h();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAD => { // XOR L
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_l();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
             },
             0xB0 => { // OR B
                 self.set_a(self.get_a() | self.get_b());
@@ -498,6 +619,21 @@ ima = {:04X}\t rom = {:04X}
             0xC5 => { // PUSH BC
                 self.push_word_stack(self.bc);
             },
+            0xC6 => { //ADD A, d8
+                
+                //Flags: Z 0 8-bit 8-bit
+                let value = self.fetch_byte();
+                let a = self.get_a();
+                let result = a.wrapping_add(value);
+                self.set_a(result);
+
+                // Flags
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((a & 0xF) + (value & 0xF)) > 0xF);
+                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+
+            }
             0xC9 => { // RET
                 // Pop from stack
                 let ret_addr  = self.pop_word_stack();

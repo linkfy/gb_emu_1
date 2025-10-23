@@ -12,6 +12,8 @@ pub struct MMU<'a> {
     pub nr51: u8, // 0xFF25
     pub nr52: u8, // 0xFF26
     pub lcdc: u8, // 0xFF40
+    pub scy: u8, // 0xFF42 SCY
+    pub scx: u8, // 0xFF43 SCX
     pub ly: u8, // 0xFF44 LCDC Y-Coordinate
     pub ie: u8, // 0xFFFF
     rom: &'a ROM,
@@ -29,6 +31,8 @@ impl<'a> MMU<'a> {
             nr51: 0x00,
             nr52: 0xF1, // Bits 4-6 = 1, bit 7 = 1 (Sound enabled)
             lcdc: 0x91,
+            scy: 0x0,
+            scx: 0x0,
             ly: 0x0,
             ie: 0x0,
             rom,
@@ -59,6 +63,8 @@ impl<'a> MMU<'a> {
                     0xFF25 => self.nr51,
                     0xFF26 => self.nr52,
                     0xFF40 => self.lcdc,
+                    0xFF42 => self.scy,
+                    0xFF43 => self.scx,
                     0xFF44 => self.ly,
                     _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
@@ -105,6 +111,8 @@ impl<'a> MMU<'a> {
                             self.ly = 0; // LCD OFF -> restart counter LY
                         }
                     },
+                    0xFF42 => self.scy = value,
+                    0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter
                     _ => {panic!("SET_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
