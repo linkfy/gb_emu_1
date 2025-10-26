@@ -6,6 +6,8 @@ pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
+    pub sb: u8, // 0xFF01
+    pub sc: u8, // 0xFF02
     pub tac: u8, // 0xFF07
     pub iflag: u8, // 0xFF0F
     pub nr50: u8, // 0xFF24
@@ -15,6 +17,7 @@ pub struct MMU<'a> {
     pub scy: u8, // 0xFF42 SCY
     pub scx: u8, // 0xFF43 SCX
     pub ly: u8, // 0xFF44 LCDC Y-Coordinate
+    pub bgp: u8, // 0xFF47 BGP
     pub ie: u8, // 0xFFFF
     rom: &'a ROM,
 }
@@ -25,6 +28,8 @@ impl<'a> MMU<'a> {
             vram: [0; 0x2000],
             ram: [0; 0x2000],
             hram: [0; 0x7F],
+            sb: 0x0,
+            sc: 0x0,
             tac: 0x0,
             iflag: 0x0,
             nr50: 0x00,
@@ -34,6 +39,7 @@ impl<'a> MMU<'a> {
             scy: 0x0,
             scx: 0x0,
             ly: 0x0,
+            bgp: 0xFC,
             ie: 0x0,
             rom,
         }
@@ -57,6 +63,8 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF4B => { // I/O PORTS
                 match addr {
+                    0xFF01 => self.sb,
+                    0xFF02 => self.sc,
                     0xFF07 => self.tac,
                     0xFF0F => self.iflag,
                     0xFF24 => self.nr50,
@@ -66,6 +74,7 @@ impl<'a> MMU<'a> {
                     0xFF42 => self.scy,
                     0xFF43 => self.scx,
                     0xFF44 => self.ly,
+                    0xFF47 => self.bgp,
                     _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },
@@ -99,6 +108,14 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF4B => { // I/O PORTS
                 match addr {
+                    0xFF01 => self.sb = value,
+                    0xFF02 => {
+                        self.sc = value;
+                        if value & 0x80 != 0 {
+                            print!("{}", self.sb as char);
+                            self.sc &= 0x7F; // Clean bit 7 (Transfer complete)
+                        }
+                    },
                     0xFF07 => self.tac = value | 0xF8, // Bits 3-7 should be readed as 1
                     0xFF0F => self.iflag = value | 0xE0, // Bits 5-7 should be 1
                     // Only write on bit 7, bits 0-3 read only (bits 6-4 not used always 1):
@@ -114,6 +131,7 @@ impl<'a> MMU<'a> {
                     0xFF42 => self.scy = value,
                     0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter
+                    0xFF47 => self.bgp = value,
                     _ => {panic!("SET_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },

@@ -118,6 +118,13 @@ impl<'a> CPU<'a> {
         (self.af & 0b0001_0000) != 0
     }
 
+    fn get_flag_h(&self) -> bool {
+        (self.af & 0b0010_0000) != 0
+    }
+    fn get_flag_n(&self) -> bool {
+        (self.af & 0b0100_0000) != 0
+    }
+
 
 
     pub fn fetch_word(&mut self) -> u16 {
@@ -126,44 +133,53 @@ impl<'a> CPU<'a> {
         (hi << 8) | lo
     }
 
-    pub fn step(&mut self) {
+    pub fn step(&mut self, debug: bool) {
         // decode instruction
-        self.show_registers();
+        if(debug) {
+
+            self.show_registers();
+        }
         let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
         let opcode = self.fetch_byte();
         // Handle operation
         
         if opcode != 0xCB {
-            println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
-            self.handle_opcode(opcode, false);
+            if debug {
+                println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
+            }
+            self.handle_opcode(opcode, false, debug);
         } else {
-            println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
+            if debug {
+                println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
+            }
+            self.handle_opcode(opcode, true, debug);
 
         }
-        println!("Step!");
+        if debug {
+            println!("Step!");
+        }
     }
 
-    pub fn handle_opcode(&mut self, opcode: u8, is_cb: bool) {
+    pub fn handle_opcode(&mut self, opcode: u8, is_cb: bool, debug: bool) {
         
         let table = if is_cb {&OPCODES_CB} else {&OPCODES};
         let instr = &table[opcode as usize];
 
-        if instr.name == "UNDEFINED" {
+        if instr.name == "UNDEFINED" && !is_cb{
             println!("[!] Unimplemented opcode 0x{:02X}", opcode);
             while(true) {}
         }
-
-        println!(
-        "Executing {} (0x{:02X}) | bytes={} | cycles={}",
-        instr.name, opcode, instr.bytes, instr.cycles
-        );
-
-        if !is_cb {
-            self.execute_opcode(opcode);
-            
-        } else {
-            self.execute_opcode_cb();
+        if debug {
+            println!(
+            "Executing {} (0x{:02X}) | bytes={} | cycles={}",
+            instr.name, opcode, instr.bytes, instr.cycles
+            );
         }
+
+        
+        self.execute_opcode(opcode);
+            
+        
 
         self.cycles += instr.cycles as u64;
         
@@ -308,7 +324,8 @@ ima = {:04X}\t rom = {:04X}
                 // Jump relative signed 8bits
                 let offset: i8 = self.fetch_byte() as i8;
                 // u16 to avoid overflow
-                self.pc = self.pc.wrapping_add(offset as i16 as u16);
+                //self.pc = self.pc.wrapping_add(offset as i16 as u16);
+                self.pc = self.pc.wrapping_add_signed(offset as i16);
 
             },
             0x1A => { // LD A, (DE)
@@ -325,6 +342,28 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
 
+            },
+            0x1D => { // DEC E
+               //              Z N H     C
+                // Doing flags Z 1 8-bit -
+                let old = self.get_e();
+                let new_val = old.wrapping_sub(1);
+                self.set_e(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
+
+            },
+            0x1F => { // RRA
+                let old_a = self.get_a();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry_out = (old_a & 0x01) != 0;
+                let value = (old_a >> 1) | (carry_in << 7);
+                self.set_a(value);
+                self.set_flag_z(false);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry_out);
             },
             0x20 => { //JR NZ, s8
                 let val:i8 = self.fetch_byte() as i8;
@@ -368,12 +407,55 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.fetch_byte();
                 self.set_h(value);
             },
+            0x27 => { // DAA
+                let mut a = self.get_a();
+                let mut adjust: u8 = 0;
+                let mut new_carry = false;
+
+                let n = self.get_flag_n();
+                let h = self.get_flag_h();
+                let c = self.get_flag_c();
+
+                if !n {
+                    if h || ((a & 0x0F) > 0x09) {
+                        adjust |= 0x06;
+                    }
+                    if c || (a > 0x99) {
+                        adjust |= 0x60;
+                        new_carry = true;
+                    }
+                    a = a.wrapping_add(adjust);
+                } else {
+                    if h {
+                        adjust |= 0x06;
+                    }
+                    if c {
+                        adjust |= 0x60;
+                    }
+                    a = a.wrapping_sub(adjust);
+                }
+
+                self.set_a(a);
+                self.set_flag_z(a == 0);
+                self.set_flag_h(false);
+                self.set_flag_c(new_carry || c);
+            },
             0x28 => { // JR Z, s8
                 let offset: i8 = self.fetch_byte() as i8;
                 if self.get_flag_z() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
-
+            },
+            0x29 => { // ADD HL, HL
+                let hl = self.hl;
+                let result= self.hl.wrapping_add(hl);
+                
+                //Flags: - 0 16-bit 16-bit
+                self.set_flag_n(false);
+                self.set_flag_h( ((hl & 0x0FFF) + (hl & 0x0FFF)) > 0x0FFF);
+                self.set_flag_c( (hl as u32) + (hl as u32) > 0xFFFF);
+                
+                self.hl = result;                
             },
             0x2A => { // LD A, (HL+)
                 let val = self.get_addr(self.hl);
@@ -390,6 +472,30 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
                 
             },
+            0x2D => { // DEC L
+               //              Z N H     C
+                // Doing flags Z 1 8-bit -
+                let old = self.get_l();
+                let new_val = old.wrapping_sub(1);
+                self.set_l(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
+
+            },
+            0x2F => { // CPL
+                // Flags: - 1 1 -
+                let value =  !self.get_a();
+                self.set_a(value);
+                self.set_flag_n(true);
+                self.set_flag_h(true);
+            },
+            0x30 => { // JR NC, s8
+                let offset: i8 = self.fetch_byte() as i8;
+                if self.get_flag_c() == false {
+                    self.pc = self.pc.wrapping_add_signed(offset as i16);
+                } 
+            }
             0x31 => { // LD SP, d16
                 let val = self.fetch_word(); // Get 2 inmediate data
                 self.sp = val;
@@ -437,13 +543,172 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F);
 
             },
+            0x3D => { // DEC A
+               //              Z N H     C
+                // Doing flags Z 1 8-bit -
+                let old = self.get_a();
+                let new_val = old.wrapping_sub(1);
+                self.set_a(new_val);
+                self.set_flag_z(new_val == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
+
+            },
             0x3E => { // LD a, d8
                 let val = self.fetch_byte();
                 self.set_a(val);
 
             },
-            0x47 => { // LD b, A
+            0x40 => { // LD B, B
+                self.set_b(self.get_b());
+            },
+            0x41 => { // LD B, C
+                self.set_b(self.get_c());
+            },
+            0x42 => { // LD B, D
+                self.set_b(self.get_d());
+            },
+            0x43 => { // LD B, E
+                self.set_b(self.get_e());
+            },
+            0x44 => { // LD B, H
+                self.set_b(self.get_h());
+            },
+            0x45 => { // LD B, L
+                self.set_b(self.get_l());
+            },
+            0x46 => { // LD B, (HL)
+                let value = self.get_addr(self.hl);
+                self.set_b(value);
+            },
+            0x47 => { // LD B, A
                 self.set_b(self.get_a());
+            },
+            0x48 => { // LD C, B
+                self.set_c(self.get_b());
+            },
+            0x49 => { // LD C, C
+                self.set_c(self.get_c());
+            },
+            0x4A => { // LD C, D
+                self.set_c(self.get_d());
+            },
+            0x4B => { // LD C, E
+                self.set_c(self.get_e());
+            },
+            0x4C => { // LD C, H
+                self.set_c(self.get_h());
+            },
+            0x4D => { // LD C, L
+                self.set_c(self.get_l());
+            },
+            0x4E => { // LD C, (HL)
+                let value = self.get_addr(self.hl);
+                self.set_c(value);
+            },
+            0x4F => { // LD C, A
+                self.set_c(self.get_a());
+            },
+            0x50 => { // LD D, B
+                self.set_d(self.get_b());
+            },
+            0x51 => { // LD D, C
+                self.set_d(self.get_c());
+            },
+            0x52 => { // LD D, D
+                self.set_d(self.get_d());
+            },
+            0x53 => { // LD D, E
+                self.set_d(self.get_e());
+            },
+            0x54 => { // LD D, H
+                self.set_d(self.get_h());
+            },
+            0x55 => { // LD D, L
+                self.set_d(self.get_l());
+            },
+            0x56 => { // LD D, (HL)
+                let value= self.get_addr(self.hl);
+                self.set_d(value);
+            },
+            0x57 => { // LD D, A
+                self.set_d(self.get_a());
+            },
+            0x58 => { // LD E, B
+                self.set_e(self.get_b());
+            },
+            0x59 => { // LD E, C
+                self.set_e(self.get_c());
+            },
+            0x5A => { // LD E, D
+                self.set_e(self.get_d());
+            },
+            0x5B => { // LD E, E
+                self.set_e(self.get_e());
+            },
+            0x5C => { // LD E, H
+                self.set_e(self.get_h());
+            },
+            0x5D => { // LD E, L
+                self.set_e(self.get_l());
+            },
+            0x5E => { // LD E, (HL)
+                let value= self.get_addr(self.hl);
+                self.set_e(value);
+            },
+            0x5F => { // LD E, A
+                self.set_e(self.get_a());
+            },
+            0x60 => { // LD H, B
+                self.set_h(self.get_b());
+            },
+            0x61 => { // LD H, C
+                self.set_h(self.get_c());
+            },
+            0x62 => { // LD H, D
+                self.set_h(self.get_d());
+            },
+            0x63 => { // LD H, E
+                self.set_h(self.get_e());
+            },
+            0x64 => { // LD H, H
+                self.set_h(self.get_h());
+            },
+            0x65 => { // LD H, L
+                self.set_h(self.get_l());
+            },
+            0x66 => { // LD H, (HL)
+                let value = self.get_addr(self.hl);
+                self.set_h(value);
+            },
+            0x67 => { // LD H, A
+                self.set_h(self.get_a());
+            },
+
+            0x68 => { // LD L, B
+                self.set_l(self.get_b());
+            },
+            0x69 => { // LD L, C
+                self.set_l(self.get_c());
+            },
+            0x6A => { // LD L, D
+                self.set_l(self.get_d());
+            },
+            0x6B => { // LD L, E
+                self.set_l(self.get_e());
+            },
+            0x6C => { // LD L, H
+                self.set_l(self.get_h());
+            },
+            0x6D => { // LD L, L
+                self.set_l(self.get_l());
+            },
+            0x6E => { // LD L, (HL)
+                let value = self.get_addr(self.hl);
+                self.set_l(value);
+            },
+            0x6F => { // LD L, A
+                self.set_l(self.get_a());
             },
             0x70 => { // LD (HL), B
                 let value = self.get_b();
@@ -473,23 +738,27 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.get_a();
                 self.set_addr(self.hl, value);
             },
-            0x78 => { // LD a, B
+            0x78 => { // LD A, B
                 self.set_a(self.get_b());
             },
-            0x79 => { // LD a, C
+            0x79 => { // LD A, C
                 self.set_a(self.get_c());
             },
-            0x7A => { // LD a, D
+            0x7A => { // LD A, D
                 self.set_a(self.get_d());
             },
-            0x7B => { // LD a, E
+            0x7B => { // LD A, E
                 self.set_a(self.get_e());
             },
-            0x7C => { // LD a, H
+            0x7C => { // LD A, H
                 self.set_a(self.get_h());
             },
-            0x7D => { // LD a, L
+            0x7D => { // LD A, L
                 self.set_a(self.get_l());
+            },
+            0x7E => { // LD A, (HL)
+                let value = self.get_addr(self.hl);
+                self.set_a(value);
             },
             0xA8 => { // XOR B
                 // Flags: Z 0 0 0
@@ -539,6 +808,15 @@ ima = {:04X}\t rom = {:04X}
             0xAD => { // XOR L
                 // Flags: Z 0 0 0
                 let result = self.get_a() ^ self.get_l();
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAE => { // XOR (HL)
+                let value = self.get_addr(self.hl);
+                let result = self.get_a() ^ value;
                 self.set_a(result);
                 self.set_flag_z(result == 0);
                 self.set_flag_n(false);
@@ -601,8 +879,110 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(false);
             },
+            0xB8 => { // CP B
+                let a = self.get_a();
+                let value = self.get_b();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xB9 => { // CP C
+                let a = self.get_a();
+                let value = self.get_c();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBA => { // CP D
+                let a = self.get_a();
+                let value = self.get_d();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBB => { // CP E
+                let a = self.get_a();
+                let value = self.get_e();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBC => { // CP H
+                let a = self.get_a();
+                let value = self.get_h();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBD => { // CP L
+                let a = self.get_a();
+                let value = self.get_l();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBE => { // CP (HL)
+                let a = self.get_a();
+                let value = self.get_addr(self.hl);
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xBF => { // CP A
+                let a = self.get_a();
+                let value = self.get_a();
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
             0xC1 => { // POP BC
                 self.bc = self.pop_word_stack();
+            },
+            0xC2 => { // JP NZ, a16
+                let addr: u16 = self.fetch_word();
+                if !self.get_flag_z() {
+                    self.pc = addr;
+                }
             },
             0xC3 => { // JP a16
                 let addr = self.fetch_word();
@@ -634,10 +1014,20 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c((a as u16 + value as u16) > 0xFF);
 
             }
+            0xC8=> { // RET Z
+                let z = self.get_flag_z();
+                if z {
+                    let ret_addr  = self.pop_word_stack();
+                    self.pc = ret_addr; 
+                }
+            },
             0xC9 => { // RET
                 // Pop from stack
                 let ret_addr  = self.pop_word_stack();
                 self.pc = ret_addr;
+            },
+            0xCB => {
+                self.execute_opcode_cb();
             },
             0xCD => { // CALL a16
                 let addr = self.fetch_word();
@@ -646,6 +1036,25 @@ ima = {:04X}\t rom = {:04X}
                 self.push_word_stack(ret_addr);
                 self.pc = addr;
             },
+            0xCE => { // ADC A, d8
+                let value = self.fetch_byte();
+                let a = self.get_a();
+                let carry = self.get_flag_c() as u8;
+                let result = a.wrapping_add(value).wrapping_add(carry);
+                self.set_a(result);
+                
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h((( a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
+                self.set_flag_c((a as u16) + (value as u16) + (carry as u16) > 0xFF);
+            },
+            0xD0 => { // RET NC
+                let carry = self.get_flag_c();
+                if !carry {
+                    let ret_addr  = self.pop_word_stack();
+                    self.pc = ret_addr; 
+                }
+            },
             0xD1 => { // POP DE
                 self.de = self.pop_word_stack();
             },
@@ -653,6 +1062,25 @@ ima = {:04X}\t rom = {:04X}
                 self.push_word_stack(self.de);
 
             }
+            0xD6 => { // SUB d8
+                // Flags: Z 1 8-bit 8-bit
+                let value = self.fetch_byte();
+                let a = self.get_a();
+                let result = a.wrapping_sub(value);
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            0xD8=> { // RET C
+                let c = self.get_flag_c();
+                if c {
+                    let ret_addr  = self.pop_word_stack();
+                    self.pc = ret_addr; 
+                }
+            },
             0xE0 => { // LD (a8), A 
                 // Store the contents of register A in the internal RAM, port register, 
                 // or mode register at the address in the range 0xFF00-0xFFFF 
@@ -681,9 +1109,22 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);
 
             },
+            0xE9 => { // JP HL
+                self.pc = self.hl;
+            },
             0xEA => { // LD (a16), A
                 let value = self.fetch_word();
                 self.set_addr(value, self.get_a());
+            },
+            0xEE => { // XOR d8
+                let value = self.fetch_byte();
+                self.set_a(self.get_a() ^ value);
+                // Flags: Z 0 0 0
+                self.set_flag_z(self.get_a() == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false); 
+
             },
             0xF1 => { // POP AF
                 // Flags are only hi bits
@@ -725,15 +1166,267 @@ ima = {:04X}\t rom = {:04X}
             _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
         }
 
-        self.show_registers();
-        println!("---------------------------");
+        //self.show_registers();
+        //if debug { println!("---------------------------"); }
         
     }
 
     fn execute_opcode_cb(&mut self) {
         let opcode = self.fetch_byte();
         match opcode {
-           _ => {println!("Unimplemented opcode_cb 0x{:02X}", opcode)} 
+            0x18 => { // RR B 
+                let old = self.get_b();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+
+                self.set_b(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x19 => { // RR C
+                let old = self.get_c();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_c(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1A => { // RR D
+                let old = self.get_d();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_d(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1B => { // RR E
+                let old = self.get_e();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_e(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1C => { // RR H
+                let old = self.get_h();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_h(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1D => { // RR L
+                let old = self.get_l();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_l(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1E => { // RR (HL)
+                let old = self.get_addr(self.hl);
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_addr(self.hl, value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x1F => { // RR A
+                let old = self.get_a();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_a(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            //////////////////////
+            0x30 => { // SWAP B
+                let b = self.get_b();
+                let result = (b >> 4) | (b << 4);
+                self.set_b(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x31 => { // SWAP C
+                let c = self.get_c();
+                let result = (c >> 4) | (c << 4);
+                self.set_c(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x32 => { // SWAP D
+                let d = self.get_d();
+                let result = (d >> 4) | (d << 4);
+                self.set_d(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x33 => { // SWAP E
+                let e = self.get_e();
+                let result = (e >> 4) | (e << 4);
+                self.set_e(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x34 => { // SWAP H
+                let h = self.get_h();
+                let result = (h >> 4) | (h << 4);
+                self.set_h(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x35 => { // SWAP L
+                let l = self.get_l();
+                let result = (l >> 4) | (l << 4);
+                self.set_l(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x36 => { // SWAP (HL)
+                let hl = self.get_addr(self.hl);
+                let result = (hl >> 4) | (hl << 4);
+                self.set_addr(self.hl, result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            0x37 => { // SWAP A
+                let a = self.get_a();
+                let result = (a >> 4) | (a << 4);
+                self.set_a(result);
+                //Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            },
+            /////////////////////
+            0x38 => { // SRL B 
+                let old = self.get_b();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_b(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x39 => { // SRL C
+                let old = self.get_c();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_c(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3A => { // SRL D
+                let old = self.get_d();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_d(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3B => { // SRL E
+                let old = self.get_e();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_e(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3C => { // SRL H
+                let old = self.get_h();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_h(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3D => { // SRL L
+                let old = self.get_l();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_l(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3E => { // SRL (HL)
+                let old = self.get_addr(self.hl);
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_addr(self.hl, value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x3F => { // SRL A
+                let old = self.get_a();
+                let carry = (old & 0x01) != 0;
+                let value = old >> 1;
+                self.set_a(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+           _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
+            
         }
 
     }
