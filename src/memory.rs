@@ -8,6 +8,9 @@ pub struct MMU<'a> {
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
     pub sb: u8, // 0xFF01
     pub sc: u8, // 0xFF02
+    pub div: u16, // 0xFF04
+    pub tima: u8, // 0xFF05
+    pub tma: u8, // 0xFF06
     pub tac: u8, // 0xFF07
     pub iflag: u8, // 0xFF0F
     pub nr50: u8, // 0xFF24
@@ -30,6 +33,9 @@ impl<'a> MMU<'a> {
             hram: [0; 0x7F],
             sb: 0x0,
             sc: 0x0,
+            div: 0x0,
+            tima: 0x0,
+            tma: 0x0,
             tac: 0x0,
             iflag: 0x0,
             nr50: 0x00,
@@ -65,6 +71,9 @@ impl<'a> MMU<'a> {
                 match addr {
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
+                    0xFF04 => (self.div >> 8) as u8,
+                    0xFF05 => self.tima,
+                    0xFF06 => self.tma,
                     0xFF07 => self.tac,
                     0xFF0F => self.iflag,
                     0xFF24 => self.nr50,
@@ -116,6 +125,12 @@ impl<'a> MMU<'a> {
                             self.sc &= 0x7F; // Clean bit 7 (Transfer complete)
                         }
                     },
+                    0xFF04 => {
+                        // Writing DIV set it to 0
+                        self.div = 0
+                    },
+                    0xFF05 => { self.tima = value },
+                    0xFF06 => { self.tma = value },
                     0xFF07 => self.tac = value | 0xF8, // Bits 3-7 should be readed as 1
                     0xFF0F => self.iflag = value | 0xE0, // Bits 5-7 should be 1
                     // Only write on bit 7, bits 0-3 read only (bits 6-4 not used always 1):

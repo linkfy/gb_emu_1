@@ -15,8 +15,11 @@ pub struct CPU<'a> {
     pub de: u16,
     pub hl: u16,
     pub ime: bool,
+    pub ei_pending: bool,
+    pub timer_counter: u16,
+    pub halted: bool,
+    pub halt_bug: bool, 
     mmu: &'a mut MMU<'a>,
-    cycles: u64,
 }
 
 macro_rules! make_reg_accessors {
@@ -57,14 +60,22 @@ impl<'a> CPU<'a> {
             af: 0x01B0, bc: 0x0013,
             de: 0x00D8, hl: 0x014D,
             ime: false,
+            ei_pending: false,
+            timer_counter: 0x0,
             mmu: mmu,
-            cycles: 0,
+            halted: false,
+            halt_bug: false,
         }
     }
 
     pub fn fetch_byte(&mut self) -> u8 {
         let data = self.mmu.fetch_byte(self.pc);
-        self.pc += 1;
+        if self.halt_bug {
+            // Not increment in this cycle
+            self.halt_bug = false;
+        } else {
+            self.pc += 1;
+        }
         data
     }
 
@@ -125,6 +136,50 @@ impl<'a> CPU<'a> {
         (self.af & 0b0100_0000) != 0
     }
 
+    fn update_timer(&mut self, cycles: u16) {
+        let tcycles = cycles * 4;
+        // We increment it without "get_addr/set_addr" because trying to write as a 'program' set it to 0
+        self.mmu.div = self.mmu.div.wrapping_add(tcycles as u16); 
+        
+        self.timer_counter = self.timer_counter.wrapping_add(tcycles as u16);
+
+        // TAC: Timer control
+        let tac = self.get_addr(0xFF07);
+        if (tac & 0x04) == 0 { return;} // Time disabled
+
+        // Freq readed in TAC bits 1-0 in T-Cycles
+        // 00: 4096 Hz  -> 1024 T 4194304 (Clock rate) /1024
+        // 01: 262144 Hz->   16 T
+        // 10: 65536 Hz ->   64 T
+        // 11: 16384 Hz ->  256 T
+        let period = match tac & 0x03 {
+            0x00 => 1024,
+            0x01 => 16,
+            0x02 => 64,
+            0x03 => 256,
+            _ => panic!("Invalid timer calculation!"),
+        };
+        
+        if self.timer_counter >= period {
+            self.timer_counter = self.timer_counter % period;
+            // The internal timer counter
+            let tima = self.mmu.fetch_byte(0xFF05);
+            let next = tima.wrapping_add(1);
+            if next == 0x00 {
+                // Overflow!
+                // Get time Modulo value
+                let tma = self.get_addr(0xFF06);
+                // Set time modulo value to internal timer
+                self.set_addr(0xFF05, tma);
+                // set interrupt flag bit timer 0x04
+                let interrupt_flag = self.get_addr(0xFF0F) | 0x04;
+                self.set_addr(0xFF0F, interrupt_flag);
+            } else {
+                self.set_addr(0xFF05, next);
+            }
+
+        }
+    }
 
 
     pub fn fetch_word(&mut self) -> u16 {
@@ -134,6 +189,22 @@ impl<'a> CPU<'a> {
     }
 
     pub fn step(&mut self, debug: bool) {
+        if self.ei_pending {
+            self.ime = true;
+            self.ei_pending = false;
+        }
+        if self.halted {
+            let ie = self.get_addr(0xFFFF);
+            let interrupt_flag = self.get_addr(0xFF0F);
+            // Interrupt pending? Get out of halt
+            if (ie & interrupt_flag & 0x1F) != 0 {
+                self.halted = false;
+            } else {
+                self.update_timer(1);
+                if debug {println!("halted step!");}
+                return;
+            }
+        }
         // decode instruction
         if(debug) {
 
@@ -141,31 +212,69 @@ impl<'a> CPU<'a> {
         }
         let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
         let opcode = self.fetch_byte();
+
         // Handle operation
-        
+        let mut cycles = 0; 
         if opcode != 0xCB {
             if debug {
                 println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            self.handle_opcode(opcode, false, debug);
+            cycles = self.handle_opcode(opcode, false, debug);
         } else {
             if debug {
                 println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            self.handle_opcode(opcode, true, debug);
+            cycles = self.handle_opcode(opcode, true, debug);
 
         }
+        self.update_timer(cycles);
+
+        if self.ime {
+            let ie = self.get_addr(0xFFFF); // Interrupt enabled indicator
+            let mut interrupt_flag = self.get_addr(0xFF0F); // Interrupt Status
+            let fired = (ie & interrupt_flag) & 0x1F; // Get only valid bits
+            
+
+            if fired != 0 {
+                // Disable all interrupts
+                self.ime = false;
+
+                // Determine interrupt with priority (lower bit)
+                let addr = match fired.trailing_zeros() { // Get zeros at the right
+                    0 => 0x40, // VBLANK -> Goto 0x40
+                    1 => 0x48, // LCDC Status -> Goto 0x48
+                    2 => 0x50, // Timer Overflow -> Goto 0x50
+                    3 => 0x58, // Serial Transfer -> Goto 0x58
+                    4 => 0x60, // Joypad -> Goto 0x60
+                    _ => { panic!("Unreachable ime status")},
+                };
+
+                // Clean bit in interrupt flag
+                interrupt_flag &= !(1 << fired.trailing_zeros());
+                self.set_addr(0xFF0F, interrupt_flag);
+
+                // Save on stack pc, and jump to vector
+                self.push_word_stack(self.pc);
+                self.pc = addr;
+            }
+        }
+        
+
         if debug {
             println!("Step!");
         }
+
+        
     }
 
-    pub fn handle_opcode(&mut self, opcode: u8, is_cb: bool, debug: bool) {
+    pub fn handle_opcode(&mut self, opcode: u8, is_cb: bool, debug: bool) -> u16 { // Returns cycles
         
         let table = if is_cb {&OPCODES_CB} else {&OPCODES};
         let instr = &table[opcode as usize];
 
         if instr.name == "UNDEFINED" && !is_cb{
+            self.show_registers();
+            println!("PC: 0x{:04X} ", self.pc-1);
             println!("[!] Unimplemented opcode 0x{:02X}", opcode);
             while(true) {}
         }
@@ -181,7 +290,9 @@ impl<'a> CPU<'a> {
             
         
 
-        self.cycles += instr.cycles as u64;
+        return instr.cycles
+
+        
         
 
     }
@@ -224,6 +335,16 @@ ima = {:04X}\t rom = {:04X}
         (hi << 8) | lo
     }
 
+    fn push_byte_stack(&mut self, value: u8) {
+        self.sp = self.sp.wrapping_sub(1);
+        self.set_addr(self.sp, value as u8);
+    }
+
+    fn pop_byte_stack(&mut self) -> u8 {
+        let value = self.get_addr(self.sp);
+        self.sp = self.sp.wrapping_add(1);
+        value
+    }
 
     fn execute_opcode(&mut self, opcode: u8) {
         match opcode {
@@ -734,6 +855,22 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.get_l();
                 self.set_addr(self.hl, value);
             },
+            0x76 => { // HALT
+                if self.ime {
+                    self.halted = true;
+                } else {
+                    // Pending interrupts? do not stop but maybe halt bug
+                    let ie = self.get_addr(0xFFFF);
+                    let interrupt_flag = self.get_addr(0xFF0F);
+                    if(ie & interrupt_flag & 0x1F) != 0 {
+                        // Halt bug dont stopm but PC increments incorrectly
+                        self.halt_bug = true;
+                    }  else {
+                        self.halted = true;
+                    }
+                }
+
+            },
             0x77 => { // LD (HL), A
                 let value = self.get_a();
                 self.set_addr(self.hl, value);
@@ -1026,6 +1163,12 @@ ima = {:04X}\t rom = {:04X}
                 let ret_addr  = self.pop_word_stack();
                 self.pc = ret_addr;
             },
+            0xCA => { // JP Z, a16
+                let addr: u16 = self.fetch_word();
+                if self.get_flag_z() {
+                    self.pc = addr;
+                }
+            },
             0xCB => {
                 self.execute_opcode_cb();
             },
@@ -1132,27 +1275,38 @@ ima = {:04X}\t rom = {:04X}
             },
             0xF3 => { // DI
                 self.ime = false;
-
             },
             0xF5 => { // PUSH AF
                 //  Flags only bits 4-7 ZNHC
                 self.push_word_stack(self.af & 0xFFF0);
             }
-            0xFB => { // EI
-                self.ime = true;
-
-            },
             0xF0 => { // LD A, (a8)
                 let addr = 0xFF00 + self.fetch_byte() as u16;
                 let val = self.get_addr(addr);
                 self.set_a(val);
 
             },
+            0xF8 => { // LD HL, SP+s8
+                let sp = self.sp;
+                let offset = self.fetch_byte() as i8;
+                let result = sp.wrapping_add_signed(offset as i16);
+                self.hl = result;
+
+                // Flags: Flags: 0 0 16-bit 16-bit
+                self.set_flag_z(false);
+                self.set_flag_n(false);
+
+                self.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
+                self.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
+            },
             0xFA => { // LD A, (a16)
                 let addr = self.fetch_word();
                 let value = self.get_addr(addr);
                 self.set_a(value);
 
+            },
+            0xFB => { // EI
+                self.ei_pending = true;
             },
             0xFE => { // CP d8
                 let value = self.fetch_byte();
