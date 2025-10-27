@@ -17,6 +17,7 @@ pub struct MMU<'a> {
     pub nr51: u8, // 0xFF25
     pub nr52: u8, // 0xFF26
     pub lcdc: u8, // 0xFF40
+    pub stat: u8, // 0xFF41
     pub scy: u8, // 0xFF42 SCY
     pub scx: u8, // 0xFF43 SCX
     pub ly: u8, // 0xFF44 LCDC Y-Coordinate
@@ -42,6 +43,7 @@ impl<'a> MMU<'a> {
             nr51: 0x00,
             nr52: 0xF1, // Bits 4-6 = 1, bit 7 = 1 (Sound enabled)
             lcdc: 0x91,
+            stat: 0x00,
             scy: 0x0,
             scx: 0x0,
             ly: 0x0,
@@ -80,6 +82,7 @@ impl<'a> MMU<'a> {
                     0xFF25 => self.nr51,
                     0xFF26 => self.nr52,
                     0xFF40 => self.lcdc,
+                    0xFF41 => self.stat,
                     0xFF42 => self.scy,
                     0xFF43 => self.scx,
                     0xFF44 => self.ly,
@@ -143,6 +146,7 @@ impl<'a> MMU<'a> {
                             self.ly = 0; // LCD OFF -> restart counter LY
                         }
                     },
+                    0xFF41 => self.stat = (self.stat & 0x0F) | (value & 0x78) | 0x80, // Only modify bits 6-3, bit 7 is fixed 1(not used)
                     0xFF42 => self.scy = value,
                     0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter

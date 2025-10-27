@@ -19,7 +19,7 @@ pub struct CPU<'a> {
     pub timer_counter: u16,
     pub halted: bool,
     pub halt_bug: bool, 
-    mmu: &'a mut MMU<'a>,
+    pub mmu: &'a mut MMU<'a>,
 }
 
 macro_rules! make_reg_accessors {
@@ -379,9 +379,19 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.fetch_byte();
                 self.set_b(value);
             },
+            0x08 => { // LD(a16), SP
+                let lo_sp: u8 = (self.sp & 0xFF) as u8;
+                let hi_sp: u8 = ((self.sp>>8) & 0xFF) as u8;
+                let addr = self.fetch_word();
+                self.set_addr(addr, lo_sp);
+                self.set_addr(addr+1, hi_sp);
+            },
             0x0A => { // LD A, (BC)
                 let value = self.get_addr(self.bc);
                 self.set_a(value);
+            },
+            0x0B => { //DEC BC
+                self.bc = self.bc.wrapping_sub(1);
             },
             0x0C => { // INC C
                 // Z 0 8-bit -
@@ -453,6 +463,9 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.get_addr(self.de);
                 self.set_a(value);
             },
+            0x1B => { //DEC DE
+                self.de = self.de.wrapping_sub(1);
+            },
             0x1C => { // INC E
                 //                   Z N H     C
                 // Doing flags Z 0 8-bit -
@@ -474,6 +487,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(true);
                 self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
 
+            },
+            0x1E => { // LD E, d8
+                let val = self.fetch_byte();
+                self.set_e(val);
             },
             0x1F => { // RRA
                 let old_a = self.get_a();
@@ -583,6 +600,9 @@ ima = {:04X}\t rom = {:04X}
                 self.hl+=1;
                 self.set_a(val);
             },
+            0x2B => { //DEC HL
+                self.hl = self.hl.wrapping_sub(1);
+            },
             0x2C => { // INC L
                 // Z 0 8-bit -
                 let old = self.get_l();
@@ -603,6 +623,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(true);
                 self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
 
+            },
+            0x2E => { // LD L, d8
+                let val = self.fetch_byte();
+                self.set_l(val);
             },
             0x2F => { // CPL
                 // Flags: - 1 1 -
@@ -653,6 +677,9 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_c() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
+            },
+            0x3B => { //DEC SP
+                self.sp = self.sp.wrapping_sub(1);
             },
             0x3C => { // INC A
                 // Z 0 8-bit -
@@ -954,6 +981,15 @@ ima = {:04X}\t rom = {:04X}
             0xAE => { // XOR (HL)
                 let value = self.get_addr(self.hl);
                 let result = self.get_a() ^ value;
+                self.set_a(result);
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);       
+            },
+            0xAF => { // XOR A
+                // Flags: Z 0 0 0
+                let result = self.get_a() ^ self.get_a();
                 self.set_a(result);
                 self.set_flag_z(result == 0);
                 self.set_flag_n(false);
@@ -1299,6 +1335,9 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
                 self.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
             },
+            0xF9 => { // LD SP, HL
+                self.sp = self.hl;
+            }
             0xFA => { // LD A, (a16)
                 let addr = self.fetch_word();
                 let value = self.get_addr(addr);
