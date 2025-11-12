@@ -678,6 +678,18 @@ ima = {:04X}\t rom = {:04X}
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
             },
+            0x39 => { // ADD HL, SP
+                let hl = self.hl;
+                let sp: u16 = self.sp;
+                let result= self.hl.wrapping_add(sp);
+                
+                //Flags: - 0 16-bit 16-bit
+                self.set_flag_n(false);
+                self.set_flag_h( ((hl & 0x0FFF) + (sp & 0x0FFF)) > 0x0FFF);
+                self.set_flag_c( (hl as u32) + (sp as u32) > 0xFFFF);
+                
+                self.hl = result;                
+            },
             0x3B => { //DEC SP
                 self.sp = self.sp.wrapping_sub(1);
             },
@@ -1287,6 +1299,20 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
                 self.set_flag_c(false);
 
+            },
+            0xE8 => { // ADD SP, s8
+                let sp: u16 = self.sp;
+                let value: i8 = self.fetch_byte() as i8;
+                let result = self.sp.wrapping_add_signed(value as i16);
+                
+                //Flags: 0 0 16-bit 16-bit
+                self.set_flag_z(false);
+                self.set_flag_n(false);
+                let val_16 = (value as i16) as u16;
+                self.set_flag_h(((sp & 0x000F) + (val_16 & 0x000F)) > 0x000F);
+                self.set_flag_c(((sp & 0x00FF) + (val_16 & 0x00FF)) > 0x00FF);
+                
+                self.sp = result;                
             },
             0xE9 => { // JP HL
                 self.pc = self.hl;
