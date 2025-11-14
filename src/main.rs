@@ -34,7 +34,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/03-op sp,hl.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/04-op r,imm.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/05-op rp.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/05-op rp.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/06-ld r,r.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);

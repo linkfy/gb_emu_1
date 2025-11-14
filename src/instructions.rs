@@ -132,7 +132,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "LD A, H", bytes: 1, cycles: 1}, // 0x7C
     Instruction {name: "LD A, L", bytes: 1, cycles: 1}, // 0x7D
     Instruction {name: "LD A, (HL)", bytes: 1, cycles: 2}, // 0x7E
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x7F
+    Instruction {name: "LD A, A", bytes: 1, cycles: 1}, // 0x7F
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x80
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x81
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x82

@@ -964,6 +964,9 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.get_addr(self.hl);
                 self.set_a(value);
             },
+            0x7F => { // LD A, A
+                self.set_a(self.get_a());
+            },
             0xA8 => { // XOR B
                 // Flags: Z 0 0 0
                 let result = self.get_a() ^ self.get_b();
