@@ -14,7 +14,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "LD B, d8", bytes: 2, cycles: 2}, // 0x06
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x07
     Instruction {name: "LD(a16), SP", bytes: 3, cycles: 5}, // 0x08
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x09
+    Instruction {name: "ADD HL, BC", bytes: 1, cycles: 2}, // 0x09
     Instruction {name: "LD A, (BC)", bytes: 1, cycles: 2}, // 0x0A
     Instruction {name: "DEC BC", bytes: 1, cycles: 2}, // 0x0B
     Instruction {name: "INC C", bytes: 1, cycles: 1}, // 0x0C
@@ -30,7 +30,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "LD D, d8", bytes: 2, cycles: 2}, // 0x16
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x17
     Instruction {name: "JR s8", bytes: 2, cycles: 3}, // 0x18
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x19
+    Instruction {name: "ADD HL, DE", bytes: 1, cycles: 2}, // 0x19
     Instruction {name: "LD A, (DE)", bytes: 1, cycles: 2}, // 0x1A
     Instruction {name: "DEC DE", bytes: 1, cycles: 2}, // 0x1B
     Instruction {name: "INC E", bytes: 1, cycles: 1}, // 0x1C

@@ -386,6 +386,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_addr(addr, lo_sp);
                 self.set_addr(addr+1, hi_sp);
             },
+            0x09 => { // ADD HL, BC
+                let hl = self.hl;
+                let bc = self.bc;
+                let result= self.hl.wrapping_add(bc);
+                
+                //Flags: - 0 16-bit 16-bit
+                self.set_flag_n(false);
+                self.set_flag_h( ((hl & 0x0FFF) + (bc & 0x0FFF)) > 0x0FFF);
+                self.set_flag_c( (hl as u32) + (bc as u32) > 0xFFFF);
+                
+                self.hl = result;                
+            },
             0x0A => { // LD A, (BC)
                 let value = self.get_addr(self.bc);
                 self.set_a(value);
@@ -458,6 +470,18 @@ ima = {:04X}\t rom = {:04X}
                 //self.pc = self.pc.wrapping_add(offset as i16 as u16);
                 self.pc = self.pc.wrapping_add_signed(offset as i16);
 
+            },
+            0x19 => { // ADD HL, DE
+                let hl = self.hl;
+                let de = self.de;
+                let result= self.hl.wrapping_add(de);
+                
+                //Flags: - 0 16-bit 16-bit
+                self.set_flag_n(false);
+                self.set_flag_h( ((hl & 0x0FFF) + (de & 0x0FFF)) > 0x0FFF);
+                self.set_flag_c( (hl as u32) + (de as u32) > 0xFFFF);
+                
+                self.hl = result;                
             },
             0x1A => { // LD A, (DE)
                 let value = self.get_addr(self.de);
