@@ -672,6 +672,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(true);
                 self.set_flag_h((old & 0x0F) == 0x0);
             },
+            0x36 => { // LD (HL), d8
+                let value = self.fetch_byte();
+                self.set_addr(self.hl, value);
+            },
             0x38 => { // JR C, s8
                 let offset: i8 = self.fetch_byte() as i8;
                 if self.get_flag_c() == true {
@@ -1265,12 +1269,31 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(a < value);
 
             },
-            0xD8=> { // RET C
+            0xD8 => { // RET C
                 let c = self.get_flag_c();
                 if c {
                     let ret_addr  = self.pop_word_stack();
                     self.pc = ret_addr; 
                 }
+            },
+            0xDE => { // SBC a, d8
+                let value = self.fetch_byte();
+                let a = self.get_a();
+                let carry = if self.get_flag_c() { 1 } else { 0 };
+                let result = a
+                                .wrapping_sub(value)
+                                .wrapping_sub(carry);
+                
+
+                //flags Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h(((a ^ value ^ result) & 0x10) != 0);
+                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+
+                self.set_a(result);
+
+                
             },
             0xE0 => { // LD (a8), A 
                 // Store the contents of register A in the internal RAM, port register, 
@@ -1341,7 +1364,19 @@ ima = {:04X}\t rom = {:04X}
             0xF5 => { // PUSH AF
                 //  Flags only bits 4-7 ZNHC
                 self.push_word_stack(self.af & 0xFFF0);
-            }
+            },
+            0xF6 => { // OR d8
+                let value = self.fetch_byte();
+                let result = self.get_a() | value;
+
+                self.set_a(result);
+
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            
+            },
             0xF0 => { // LD A, (a8)
                 let addr = 0xFF00 + self.fetch_byte() as u16;
                 let val = self.get_addr(addr);
