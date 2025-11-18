@@ -1406,6 +1406,10 @@ ima = {:04X}\t rom = {:04X}
             0xE1 => { // POP HL
                 self.hl = self.pop_word_stack();
             },
+            0xE2 => { // LD (C), A
+                let addr = 0xFF00 + self.get_c() as u16;
+                self.set_addr(addr, self.get_a());
+            },
             0xE5 => { // PUSH HL
                 self.push_word_stack(self.hl);
             },
@@ -1467,6 +1471,11 @@ ima = {:04X}\t rom = {:04X}
             0xF1 => { // POP AF
                 // Flags are only hi bits
                 self.af = self.pop_word_stack() & 0xFFF0;
+            },
+            0xF2 => { // LD A, (C)
+                let addr = 0xFF00 + self.get_c() as u16;
+                let val = self.get_addr(addr);
+                self.set_a(val);
             },
             0xF3 => { // DI
                 self.ime = false;
