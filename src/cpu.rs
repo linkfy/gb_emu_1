@@ -1191,6 +1191,13 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(a < value);
 
             },
+            0xC0=> { // RET NZ
+                let z = self.get_flag_z();
+                if !z {
+                    let ret_addr  = self.pop_word_stack();
+                    self.pc = ret_addr; 
+                }
+            },
             0xC1 => { // POP BC
                 self.bc = self.pop_word_stack();
             },
@@ -1229,7 +1236,11 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(((a & 0xF) + (value & 0xF)) > 0xF);
                 self.set_flag_c((a as u16 + value as u16) > 0xFF);
 
-            }
+            },
+            0xC7 => { // RST 0
+                self.push_word_stack(self.pc);
+                self.pc = 0x0000; 
+            },
             0xC8=> { // RET Z
                 let z = self.get_flag_z();
                 if z {
@@ -1251,6 +1262,15 @@ ima = {:04X}\t rom = {:04X}
             0xCB => {
                 self.execute_opcode_cb();
             },
+            0xCC => { // CALL Z, a16
+                let addr = self.fetch_word();
+                let ret_addr = self.pc;
+                if self.get_flag_z() {
+                    // Push PC+2 (return address) and jump to a16
+                    self.push_word_stack(ret_addr);
+                    self.pc = addr;
+                }
+            },
             0xCD => { // CALL a16
                 let addr = self.fetch_word();
                 let ret_addr = self.pc;
@@ -1270,6 +1290,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((( a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
                 self.set_flag_c((a as u16) + (value as u16) + (carry as u16) > 0xFF);
             },
+            0xCF => { // RST 1
+                self.push_word_stack(self.pc);
+                self.pc = 0x0008; 
+            },
             0xD0 => { // RET NC
                 let carry = self.get_flag_c();
                 if !carry {
@@ -1279,6 +1303,21 @@ ima = {:04X}\t rom = {:04X}
             },
             0xD1 => { // POP DE
                 self.de = self.pop_word_stack();
+            },
+            0xD2 => { // JP NC, a16
+                let addr: u16 = self.fetch_word();
+                if !self.get_flag_c() {
+                    self.pc = addr;
+                }
+            },
+            0xD4 => { // CALL NC, a16
+                let addr = self.fetch_word();
+                let ret_addr = self.pc;
+                if !self.get_flag_c() {
+                    // Push PC+2 (return address) and jump to a16
+                    self.push_word_stack(ret_addr);
+                    self.pc = addr;
+                }
             },
             0xD5 => { // PUSH DE
                 self.push_word_stack(self.de);
@@ -1296,11 +1335,37 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(a < value);
 
             },
+            0xD7 => { // RST 2
+                self.push_word_stack(self.pc);
+                self.pc = 0x0010; 
+            },
             0xD8 => { // RET C
                 let c = self.get_flag_c();
                 if c {
                     let ret_addr  = self.pop_word_stack();
                     self.pc = ret_addr; 
+                }
+            },
+            0xD9 => { // RETI
+                // Pop from stack
+                let ret_addr  = self.pop_word_stack();
+                self.pc = ret_addr;
+                // Re-enable interrupts
+                self.ime = true;
+            },
+            0xDA => { // JP C, a16
+                let addr: u16 = self.fetch_word();
+                if self.get_flag_c() {
+                    self.pc = addr;
+                }
+            },
+            0xDC => { // CALL C, a16
+                let addr = self.fetch_word();
+                let ret_addr = self.pc;
+                if self.get_flag_c() {
+                    // Push PC+2 (return address) and jump to a16
+                    self.push_word_stack(ret_addr);
+                    self.pc = addr;
                 }
             },
             0xDE => { // SBC a, d8
@@ -1321,6 +1386,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_a(result);
 
                 
+            },
+            0xDF => { // RST 3
+                self.push_word_stack(self.pc);
+                self.pc = 0x0018; 
             },
             0xE0 => { // LD (a8), A 
                 // Store the contents of register A in the internal RAM, port register, 
@@ -1349,6 +1418,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
                 self.set_flag_c(false);
 
+            },
+            0xE7 => { // RST 4
+                self.push_word_stack(self.pc);
+                self.pc = 0x0020; 
             },
             0xE8 => { // ADD SP, s8
                 let sp: u16 = self.sp;
@@ -1381,6 +1454,16 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false); 
 
             },
+            0xEF => { // RST 5
+                self.push_word_stack(self.pc);
+                self.pc = 0x0028; 
+            },
+            0xF0 => { // LD A, (a8)
+                let addr = 0xFF00 + self.fetch_byte() as u16;
+                let val = self.get_addr(addr);
+                self.set_a(val);
+
+            },
             0xF1 => { // POP AF
                 // Flags are only hi bits
                 self.af = self.pop_word_stack() & 0xFFF0;
@@ -1404,12 +1487,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);
             
             },
-            0xF0 => { // LD A, (a8)
-                let addr = 0xFF00 + self.fetch_byte() as u16;
-                let val = self.get_addr(addr);
-                self.set_a(val);
-
-            },
+            0xF7 => { // RST 6
+                self.push_word_stack(self.pc);
+                self.pc = 0x0030; 
+            }, 
             0xF8 => { // LD HL, SP+s8
                 let sp = self.sp;
                 let offset = self.fetch_byte() as i8;
@@ -1443,6 +1524,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(true);
                 self.set_flag_h( (a & 0x0F) < (value & 0x0F) );
                 self.set_flag_c(a < value);
+            },
+            0xFF => { // RST 7
+                self.push_word_stack(self.pc);
+                self.pc = 0x0038; 
             },
             _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
         }

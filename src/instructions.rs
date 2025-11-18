@@ -197,38 +197,38 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "CP L", bytes: 1, cycles: 1}, // 0xBD
     Instruction {name: "CP (HL)", bytes: 1, cycles: 2}, // 0xBE
     Instruction {name: "CP A", bytes: 1, cycles: 1}, // 0xBF
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xC0
+    Instruction {name: "RET NZ", bytes: 1, cycles: 5}, // 0xC0
     Instruction {name: "POP BC", bytes: 1, cycles: 3}, // 0xC1
     Instruction {name: "JP NZ, A16", bytes: 3, cycles: 4}, // 0xC2
     Instruction {name: "JP a16", bytes: 3, cycles: 4}, // 0xC3
     Instruction {name: "CALL NZ, a16", bytes: 3, cycles: 6}, // 0xC4
     Instruction {name: "PUSH BC", bytes: 1, cycles: 4}, // 0xC5
     Instruction {name: "ADD A, d8", bytes: 2, cycles: 2}, // 0xC6
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xC7
+    Instruction {name: "RST 0", bytes: 1, cycles: 4}, // 0xC7
     Instruction {name: "RET Z", bytes: 1, cycles: 5}, // 0xC8
     Instruction {name: "RET", bytes: 1, cycles: 4}, // 0xC9
     Instruction {name: "JP Z, a16", bytes: 3, cycles: 4}, // 0xCA
     Instruction {name: "CB", bytes: 0, cycles: 0}, // 0xCB
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xCC
+    Instruction {name: "CALL Z, a16", bytes: 3, cycles: 6}, // 0xCC
     Instruction {name: "CALL a16", bytes: 3, cycles: 6}, // 0xCD
     Instruction {name: "ADC A, d8", bytes: 2, cycles: 2}, // 0xCE
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xCF
+    Instruction {name: "RST 1", bytes: 1, cycles: 4}, // 0xCF
     Instruction {name: "RET NC", bytes: 1, cycles: 5}, // 0xD0
     Instruction {name: "POP DE", bytes: 1, cycles: 3}, // 0xD1
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xD2
+    Instruction {name: "JP NC, a16", bytes: 3, cycles: 4}, // 0xD2
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xD3
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xD4
+    Instruction {name: "CALL NC, a16", bytes: 3, cycles: 6}, // 0xD4
     Instruction {name: "PUSH DE", bytes: 1, cycles: 4}, // 0xD5
     Instruction {name: "SUB d8", bytes: 2, cycles: 2}, // 0xD6
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xD7
+    Instruction {name: "RST 2", bytes: 1, cycles: 4}, // 0xD7
     Instruction {name: "RET C", bytes: 1, cycles: 5}, // 0xD8
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xD9
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xDA
+    Instruction {name: "RETI", bytes: 1, cycles: 4}, // 0xD9
+    Instruction {name: "JP C, a16", bytes: 3, cycles: 4}, // 0xDA
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xDB
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xDC
+    Instruction {name: "CALL C, a16", bytes: 3, cycles: 6}, // 0xDC
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xDD
     Instruction {name: "SBC A, d8", bytes: 2, cycles: 2}, // 0xDE
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xDF
+    Instruction {name: "RST 3", bytes: 1, cycles: 4}, // 0xDF
     Instruction {name: "LD (a8), A", bytes: 2, cycles: 3}, // 0xE0
     Instruction {name: "POP HL", bytes: 1, cycles: 3}, // 0xE1
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xE2
@@ -236,7 +236,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xE4
     Instruction {name: "PUSH HL", bytes: 1, cycles: 4}, // 0xE5
     Instruction {name: "AND d8", bytes: 2, cycles: 2}, // 0xE6
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xE7
+    Instruction {name: "RST 4", bytes: 1, cycles: 4}, // 0xE7
     Instruction {name: "ADD SP, s8", bytes: 2, cycles: 4}, // 0xE8
     Instruction {name: "JP HL", bytes: 1, cycles: 1}, // 0xE9
     Instruction {name: "LD (a16), A", bytes: 3, cycles: 4}, // 0xEA
@@ -244,7 +244,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xEC
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xED
     Instruction {name: "XOR d8", bytes: 2, cycles: 2}, // 0xEE
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xEF
+    Instruction {name: "RST 5", bytes: 1, cycles: 4}, // 0xEF
     Instruction {name: "LD A, (a8)", bytes: 2, cycles: 3}, // 0xF0
     Instruction {name: "POP AF", bytes: 1, cycles: 3}, // 0xF1
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xF2
@@ -252,7 +252,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xF4
     Instruction {name: "PUSH AF", bytes: 1, cycles: 4}, // 0xF5
     Instruction {name: "OR d8", bytes: 2, cycles: 2}, // 0xF6
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xF7
+    Instruction {name: "RST 6", bytes: 1, cycles: 4}, // 0xF7
     Instruction {name: "LD HL, SP+s8", bytes: 2, cycles: 3}, // 0xF8
     Instruction {name: "LD SP, HL", bytes: 1, cycles: 2}, // 0xF9
     Instruction {name: "LD A, (a16)", bytes: 3, cycles: 4}, // 0xFA
@@ -260,7 +260,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xFC
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xFD
     Instruction {name: "CP d8", bytes: 2, cycles: 2}, // 0xFE
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xFF
+    Instruction {name: "RST 7", bytes: 1, cycles: 4}, // 0xFF
 ];
 
 pub const OPCODES_CB: [Instruction; 256] = [
