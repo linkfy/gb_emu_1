@@ -12,7 +12,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "INC B", bytes: 1, cycles: 1}, // 0x04
     Instruction {name: "DEC B", bytes: 1, cycles: 1}, // 0x05
     Instruction {name: "LD B, d8", bytes: 2, cycles: 2}, // 0x06
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x07
+    Instruction {name: "RLCA", bytes: 1, cycles: 1}, // 0x07
     Instruction {name: "LD(a16), SP", bytes: 3, cycles: 5}, // 0x08
     Instruction {name: "ADD HL, BC", bytes: 1, cycles: 2}, // 0x09
     Instruction {name: "LD A, (BC)", bytes: 1, cycles: 2}, // 0x0A
@@ -20,7 +20,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "INC C", bytes: 1, cycles: 1}, // 0x0C
     Instruction {name: "DEC C", bytes: 1, cycles: 1}, // 0x0D
     Instruction {name: "LD C, d8", bytes: 2, cycles: 2}, // 0x0E
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x0F
+    Instruction {name: "RRCA", bytes: 1, cycles: 1}, // 0x0F
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x10
     Instruction {name: "LD DE, d16", bytes: 3, cycles: 3}, // 0x11
     Instruction {name: "LD (DE), A", bytes: 1, cycles: 2}, // 0x12
@@ -28,7 +28,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "INC D", bytes: 1, cycles: 1}, // 0x14
     Instruction {name: "DEC D", bytes: 1, cycles: 1}, // 0x15
     Instruction {name: "LD D, d8", bytes: 2, cycles: 2}, // 0x16
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x17
+    Instruction {name: "RLA", bytes: 1, cycles: 1}, // 0x17
     Instruction {name: "JR s8", bytes: 2, cycles: 3}, // 0x18
     Instruction {name: "ADD HL, DE", bytes: 1, cycles: 2}, // 0x19
     Instruction {name: "LD A, (DE)", bytes: 1, cycles: 2}, // 0x1A
@@ -60,7 +60,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "INC (HL)", bytes: 1, cycles: 3}, // 0x34
     Instruction {name: "DEC (HL)", bytes: 1, cycles: 3}, // 0x35
     Instruction {name: "LD (HL), d8", bytes: 2, cycles: 3}, // 0x36
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x37
+    Instruction {name: "SCF", bytes: 1, cycles: 1}, // 0x37
     Instruction {name: "JR C, s8", bytes: 2, cycles: 3}, // 0x38
     Instruction {name: "ADD HL, SP", bytes: 1, cycles: 2}, // 0x39
     Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x3A
@@ -68,7 +68,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "INC A", bytes: 1, cycles: 1}, // 0x3C
     Instruction {name: "DEC A", bytes: 1, cycles: 1}, // 0x3D
     Instruction {name: "LD A, d8", bytes: 2, cycles: 2}, // 0x3E
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x3F
+    Instruction {name: "CCF", bytes: 1, cycles: 1}, // 0x3F
     Instruction {name: "LD B, B", bytes: 1, cycles: 1}, // 0x40
     Instruction {name: "LD B, C", bytes: 1, cycles: 1}, // 0x41
     Instruction {name: "LD B, D", bytes: 1, cycles: 1}, // 0x42
@@ -133,46 +133,46 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "LD A, L", bytes: 1, cycles: 1}, // 0x7D
     Instruction {name: "LD A, (HL)", bytes: 1, cycles: 2}, // 0x7E
     Instruction {name: "LD A, A", bytes: 1, cycles: 1}, // 0x7F
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x80
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x81
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x82
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x83
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x84
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x85
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x86
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x87
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x88
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x89
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8A
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8B
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8C
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8D
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8E
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x8F
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x90
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x91
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x92
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x93
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x94
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x95
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x96
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x97
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x98
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x99
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9A
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9B
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9C
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9D
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9E
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x9F
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA0
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA1
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA2
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA3
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA4
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA5
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA6
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0xA7
+    Instruction {name: "ADD A, B", bytes: 1, cycles: 1}, // 0x80
+    Instruction {name: "ADD A, C", bytes: 1, cycles: 1}, // 0x81
+    Instruction {name: "ADD A, D", bytes: 1, cycles: 1}, // 0x82
+    Instruction {name: "ADD A, E", bytes: 1, cycles: 1}, // 0x83
+    Instruction {name: "ADD A, H", bytes: 1, cycles: 1}, // 0x84
+    Instruction {name: "ADD A, L", bytes: 1, cycles: 1}, // 0x85
+    Instruction {name: "ADD A, (HL)", bytes: 1, cycles: 2}, // 0x86
+    Instruction {name: "ADD A, A", bytes: 1, cycles: 1}, // 0x87
+    Instruction {name: "ADC A, B", bytes: 1, cycles: 1}, // 0x88
+    Instruction {name: "ADC A, C", bytes: 1, cycles: 1}, // 0x89
+    Instruction {name: "ADC A, D", bytes: 1, cycles: 1}, // 0x8A
+    Instruction {name: "ADC A, E", bytes: 1, cycles: 1}, // 0x8B
+    Instruction {name: "ADC A, H", bytes: 1, cycles: 1}, // 0x8C
+    Instruction {name: "ADC A, L", bytes: 1, cycles: 1}, // 0x8D
+    Instruction {name: "ADC A, (HL)", bytes: 1, cycles: 2}, // 0x8E
+    Instruction {name: "ADC A, A", bytes: 1, cycles: 1}, // 0x8F
+    Instruction {name: "SUB B", bytes: 1, cycles: 1}, // 0x90
+    Instruction {name: "SUB C", bytes: 1, cycles: 1}, // 0x91
+    Instruction {name: "SUB D", bytes: 1, cycles: 1}, // 0x92
+    Instruction {name: "SUB E", bytes: 1, cycles: 1}, // 0x93
+    Instruction {name: "SUB H", bytes: 1, cycles: 1}, // 0x94
+    Instruction {name: "SUB L", bytes: 1, cycles: 1}, // 0x95
+    Instruction {name: "SUB (HL)", bytes: 1, cycles: 2}, // 0x96
+    Instruction {name: "SUB A", bytes: 1, cycles: 1}, // 0x97
+    Instruction {name: "SBC A, B", bytes: 1, cycles: 1}, // 0x98
+    Instruction {name: "SBC A, C", bytes: 1, cycles: 1}, // 0x99
+    Instruction {name: "SBC A, D", bytes: 1, cycles: 1}, // 0x9A
+    Instruction {name: "SBC A, E", bytes: 1, cycles: 1}, // 0x9B
+    Instruction {name: "SBC A, H", bytes: 1, cycles: 1}, // 0x9C
+    Instruction {name: "SBC A, L", bytes: 1, cycles: 1}, // 0x9D
+    Instruction {name: "SBC A, (HL)", bytes: 1, cycles: 2}, // 0x9E
+    Instruction {name: "SBC A, A", bytes: 1, cycles: 1}, // 0x9F
+    Instruction {name: "AND B", bytes: 1, cycles: 1}, // 0xA0
+    Instruction {name: "AND C", bytes: 1, cycles: 1}, // 0xA1
+    Instruction {name: "AND D", bytes: 1, cycles: 1}, // 0xA2
+    Instruction {name: "AND E", bytes: 1, cycles: 1}, // 0xA3
+    Instruction {name: "AND H", bytes: 1, cycles: 1}, // 0xA4
+    Instruction {name: "AND L", bytes: 1, cycles: 1}, // 0xA5
+    Instruction {name: "AND (HL)", bytes: 1, cycles: 2}, // 0xA6
+    Instruction {name: "AND A", bytes: 1, cycles: 1}, // 0xA7
     Instruction {name: "XOR B", bytes: 1, cycles: 1}, // 0xA8
     Instruction {name: "XOR C", bytes: 1, cycles: 1}, // 0xA9
     Instruction {name: "XOR D", bytes: 1, cycles: 1}, // 0xAA
