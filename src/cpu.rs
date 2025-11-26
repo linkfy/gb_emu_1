@@ -2126,6 +2126,190 @@ ima = {:04X}\t rom = {:04X}
     fn execute_opcode_cb(&mut self) {
         let opcode = self.fetch_byte();
         match opcode {
+            0x00 => { // RLC B 
+                let value = self.get_b();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_b(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x01 => { // RLC C
+                let value = self.get_c();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_c(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x02 => { // RLC D
+                let value = self.get_d();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_d(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x03 => { // RLC E
+                let value = self.get_e();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_e(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x04 => { // RLC H
+                let value = self.get_h();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_h(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x05 => { // RLC L
+                let value = self.get_l();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_l(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x06 => { // RLC (HL)
+                let value = self.get_addr(self.hl);
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_addr(self.hl, result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x07 => { // RLC A
+                let value = self.get_a();
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_a(result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+
+            },
+            0x08 => { // RRC B
+                let value = self.get_b();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_b(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x09 => { // RRC C
+                let value = self.get_c();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_c(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0A => { // RRC D
+                let value = self.get_d();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_d(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0B => { // RRC E
+                let value = self.get_e();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_e(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0C => { // RRC H
+                let value = self.get_h();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_h(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0D => { // RRC L
+                let value = self.get_l();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_l(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0E => { // RRC (HL)
+                let value = self.get_addr(self.hl);
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_addr(self.hl, result);
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            0x0F => { // RRC A
+                let value = self.get_a();
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_a(result); 
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
             0x18 => { // RR B 
                 let old = self.get_b();
                 let carry_in = if self.get_flag_c() {1} else {0};
