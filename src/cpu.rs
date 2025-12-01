@@ -2310,6 +2310,102 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(bit0 == 1);
             },
+            0x10 => { // RL B
+                let old = self.get_b();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_b(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x11 => { // RL C
+                let old = self.get_c();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_c(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x12 => { // RL D
+                let old = self.get_d();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_d(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x13 => { // RL E
+                let old = self.get_e();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_e(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x14 => { // RL H
+                let old = self.get_h();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_h(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x15 => { // RL L
+                let old = self.get_l();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_l(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x16 => { // RL (HL)
+                let old = self.get_addr(self.hl);
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_addr(self.hl, value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x17 => { // RL A
+                let old = self.get_a();
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x80) != 0; // 0x80 = bit7
+                let value = (old << 1) | (carry_in);
+
+                self.set_a(value);
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
             0x18 => { // RR B 
                 let old = self.get_b();
                 let carry_in = if self.get_flag_c() {1} else {0};
@@ -2399,7 +2495,206 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(carry);
             },
-            //////////////////////
+            0x20 => { // SLA B 
+                let old = self.get_b();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+
+                self.set_b(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x21 => { // SLA C
+                let old = self.get_c();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_c(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x22 => { // SLA D
+                let old = self.get_d();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_d(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x23 => { // SLA E 
+                let old = self.get_e();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_e(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x24 => { // SLA H
+                let old = self.get_h();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_h(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x25 => { // SLA L 
+                let old = self.get_l();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_l(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x26 => { // SLA (HL)
+                let old = self.get_addr(self.hl);
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_addr(self.hl, value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x27 => { // SLA A
+                let old = self.get_a();
+                let carry = (old & 0x80) != 0;
+                let value = old << 1;
+                
+                self.set_a(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            },
+            0x28 => { // SRA B
+                let old = self.get_b();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_b(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x29 => { // SRA C
+                let old = self.get_c();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_c(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2A => { // SRA D
+                let old = self.get_d();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_d(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2B => { // SRA E
+                let old = self.get_e();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_e(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2C => { // SRA H
+                let old = self.get_h();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_h(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2D => { // SRA L
+                let old = self.get_l();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_l(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2E => { // SRA (HL)
+                let old = self.get_addr(self.hl);
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_addr(self.hl, value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
+            0x2F => { // SRA A
+                let old = self.get_a();
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                
+                self.set_a(value);
+
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }, 
             0x30 => { // SWAP B
                 let b = self.get_b();
                 let result = (b >> 4) | (b << 4);
@@ -2480,7 +2775,6 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(false);
             },
-            /////////////////////
             0x38 => { // SRL B 
                 let old = self.get_b();
                 let carry = (old & 0x01) != 0;
