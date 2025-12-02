@@ -2855,6 +2855,456 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(carry);
             },
+            0x40 => { // Bit 0
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x41 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x42 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x43 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x44 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x45 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x46 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x47 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 0)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x48 => { // Bit 1
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x49 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4A => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4B => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4C => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4D => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4E => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x4F => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 1)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x50 => { // Bit 2
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x51 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x52 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x53 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x54 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x55 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x56 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x57 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 2)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x58 => { // Bit 3
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x59 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5A => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5B => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5C => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5D => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5E => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x5F => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 3)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x60 => { // Bit 4
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x61 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x62 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x63 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x64 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x65 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x66 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x67 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 4)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x68 => { // Bit 5
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x69 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6A => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6B => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6C => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6D => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6E => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x6F => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 5)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+             0x70 => { // Bit 6
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x71 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x72 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x73 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x74 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x75 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x76 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x77 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 6)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x78 => { // Bit 7
+                // flags  !rbit 0 1 -
+                let value = self.get_b();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x79 => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_c();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7A => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_d();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7B => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_e();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7C => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_h();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7D => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_l();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7E => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_addr(self.hl);
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+            0x7F => { 
+                // flags  !rbit 0 1 -
+                let value = self.get_a();
+                self.set_flag_z((value & (1 << 7)) == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+            },
+
+
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             
         }
