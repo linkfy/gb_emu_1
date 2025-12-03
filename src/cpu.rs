@@ -3303,6 +3303,518 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h(true);
             },
+            0x80 => { // RES 0
+                let value = self.get_b() & !(1 << 0);
+                self.set_b(value);
+            },
+            0x81 => { 
+                let value = self.get_c() & !(1 << 0);
+                self.set_c(value);
+            },
+            0x82 => { 
+                let value = self.get_d() & !(1 << 0);
+                self.set_d(value);
+            },
+            0x83 => { 
+                let value = self.get_e() & !(1 << 0);
+                self.set_e(value);
+            },
+            0x84 => { 
+                let value = self.get_h() & !(1 << 0);
+                self.set_h(value);
+            },
+            0x85 => { 
+                let value = self.get_l() & !(1 << 0);
+                self.set_l(value);
+            },
+            0x86 => { 
+                let value = self.get_addr(self.hl) & !(1 << 0);
+                self.set_addr(self.hl, value);
+            },
+            0x87 => { 
+                let value = self.get_a() & !(1 << 0);
+                self.set_a(value);
+            },
+            0x88 => { // RES 1
+                let value = self.get_b() & !(1 << 1);
+                self.set_b(value);
+            },
+            0x89 => { 
+                let value = self.get_c() & !(1 << 1);
+                self.set_c(value);
+            },
+            0x8A => { 
+                let value = self.get_d() & !(1 << 1);
+                self.set_d(value);
+            },
+            0x8B => { 
+                let value = self.get_e() & !(1 << 1);
+                self.set_e(value);
+            },
+            0x8C => { 
+                let value = self.get_h() & !(1 << 1);
+                self.set_h(value);
+            },
+            0x8D => { 
+                let value = self.get_l() & !(1 << 1);
+                self.set_l(value);
+            },
+            0x8E => { 
+                let value = self.get_addr(self.hl) & !(1 << 1);
+                self.set_addr(self.hl, value);
+            },
+            0x8F => { 
+                let value = self.get_a() & !(1 << 1);
+                self.set_a(value);
+            },
+            0x90 => { // RES 2
+                let value = self.get_b() & !(1 << 2);
+                self.set_b(value);
+            },
+            0x91 => { 
+                let value = self.get_c() & !(1 << 2);
+                self.set_c(value);
+            },
+            0x92 => { 
+                let value = self.get_d() & !(1 << 2);
+                self.set_d(value);
+            },
+            0x93 => { 
+                let value = self.get_e() & !(1 << 2);
+                self.set_e(value);
+            },
+            0x94 => { 
+                let value = self.get_h() & !(1 << 2);
+                self.set_h(value);
+            },
+            0x95 => { 
+                let value = self.get_l() & !(1 << 2);
+                self.set_l(value);
+            },
+            0x96 => { 
+                let value = self.get_addr(self.hl) & !(1 << 2);
+                self.set_addr(self.hl, value);
+            },
+            0x97 => { 
+                let value = self.get_a() & !(1 << 2);
+                self.set_a(value);
+            },
+            0x98 => { // RES 3
+                let value = self.get_b() & !(1 << 3);
+                self.set_b(value);
+            },
+            0x99 => { 
+                let value = self.get_c() & !(1 << 3);
+                self.set_c(value);
+            },
+            0x9A => { 
+                let value = self.get_d() & !(1 << 3);
+                self.set_d(value);
+            },
+            0x9B => { 
+                let value = self.get_e() & !(1 << 3);
+                self.set_e(value);
+            },
+            0x9C => { 
+                let value = self.get_h() & !(1 << 3);
+                self.set_h(value);
+            },
+            0x9D => { 
+                let value = self.get_l() & !(1 << 3);
+                self.set_l(value);
+            },
+            0x9E => { 
+                let value = self.get_addr(self.hl) & !(1 << 3);
+                self.set_addr(self.hl, value);
+            },
+            0x9F => { 
+                let value = self.get_a() & !(1 << 3);
+                self.set_a(value);
+            },
+            0xA0 => { // RES 4
+                let value = self.get_b() & !(1 << 4);
+                self.set_b(value);
+            },
+            0xA1 => { 
+                let value = self.get_c() & !(1 << 4);
+                self.set_c(value);
+            },
+            0xA2 => { 
+                let value = self.get_d() & !(1 << 4);
+                self.set_d(value);
+            },
+            0xA3 => { 
+                let value = self.get_e() & !(1 << 4);
+                self.set_e(value);
+            },
+            0xA4 => { 
+                let value = self.get_h() & !(1 << 4);
+                self.set_h(value);
+            },
+            0xA5 => { 
+                let value = self.get_l() & !(1 << 4);
+                self.set_l(value);
+            },
+            0xA6 => { 
+                let value = self.get_addr(self.hl) & !(1 << 4);
+                self.set_addr(self.hl, value);
+            },
+            0xA7 => { 
+                let value = self.get_a() & !(1 << 4);
+                self.set_a(value);
+            },
+            0xA8 => { // RES 5
+                let value = self.get_b() & !(1 << 5);
+                self.set_b(value);
+            },
+            0xA9 => { 
+                let value = self.get_c() & !(1 << 5);
+                self.set_c(value);
+            },
+            0xAA => { 
+                let value = self.get_d() & !(1 << 5);
+                self.set_d(value);
+            },
+            0xAB => { 
+                let value = self.get_e() & !(1 << 5);
+                self.set_e(value);
+            },
+            0xAC => { 
+                let value = self.get_h() & !(1 << 5);
+                self.set_h(value);
+            },
+            0xAD => { 
+                let value = self.get_l() & !(1 << 5);
+                self.set_l(value);
+            },
+            0xAE => { 
+                let value = self.get_addr(self.hl) & !(1 << 5);
+                self.set_addr(self.hl, value);
+            },
+            0xAF => { 
+                let value = self.get_a() & !(1 << 5);
+                self.set_a(value);
+            },
+            0xB0 => { // RES 6
+                let value = self.get_b() & !(1 << 6);
+                self.set_b(value);
+            },
+            0xB1 => { 
+                let value = self.get_c() & !(1 << 6);
+                self.set_c(value);
+            },
+            0xB2 => { 
+                let value = self.get_d() & !(1 << 6);
+                self.set_d(value);
+            },
+            0xB3 => { 
+                let value = self.get_e() & !(1 << 6);
+                self.set_e(value);
+            },
+            0xB4 => { 
+                let value = self.get_h() & !(1 << 6);
+                self.set_h(value);
+            },
+            0xB5 => { 
+                let value = self.get_l() & !(1 << 6);
+                self.set_l(value);
+            },
+            0xB6 => { 
+                let value = self.get_addr(self.hl) & !(1 << 6);
+                self.set_addr(self.hl, value);
+            },
+            0xB7 => { 
+                let value = self.get_a() & !(1 << 6);
+                self.set_a(value);
+            },
+            0xB8 => { // RES 7
+                let value = self.get_b() & !(1 << 7);
+                self.set_b(value);
+            },
+            0xB9 => { 
+                let value = self.get_c() & !(1 << 7);
+                self.set_c(value);
+            },
+            0xBA => { 
+                let value = self.get_d() & !(1 << 7);
+                self.set_d(value);
+            },
+            0xBB => { 
+                let value = self.get_e() & !(1 << 7);
+                self.set_e(value);
+            },
+            0xBC => { 
+                let value = self.get_h() & !(1 << 7);
+                self.set_h(value);
+            },
+            0xBD => { 
+                let value = self.get_l() & !(1 << 7);
+                self.set_l(value);
+            },
+            0xBE => { 
+                let value = self.get_addr(self.hl) & !(1 << 7);
+                self.set_addr(self.hl, value);
+            },
+            0xBF => { 
+                let value = self.get_a() & !(1 << 7);
+                self.set_a(value);
+            },
+            0xC0 => { // SET 0
+                let value = self.get_b() | (1 << 0);
+                self.set_b(value);
+            },
+            0xC1 => { 
+                let value = self.get_c() | (1 << 0);
+                self.set_c(value);
+            },
+            0xC2 => { 
+                let value = self.get_d() | (1 << 0);
+                self.set_d(value);
+            },
+            0xC3 => { 
+                let value = self.get_e() | (1 << 0);
+                self.set_e(value);
+            },
+            0xC4 => { 
+                let value = self.get_h() | (1 << 0);
+                self.set_h(value);
+            },
+            0xC5 => { 
+                let value = self.get_l() | (1 << 0);
+                self.set_l(value);
+            },
+            0xC6 => { 
+                let value = self.get_addr(self.hl) | (1 << 0);
+                self.set_addr(self.hl, value);
+            },
+            0xC7 => { 
+                let value = self.get_a() | (1 << 0);
+                self.set_a(value);
+            },
+            0xC8 => { // SET 1
+                let value = self.get_b() | (1 << 1);
+                self.set_b(value);
+            },
+            0xC9 => { 
+                let value = self.get_c() | (1 << 1);
+                self.set_c(value);
+            },
+            0xCA => { 
+                let value = self.get_d() | (1 << 1);
+                self.set_d(value);
+            },
+            0xCB => { 
+                let value = self.get_e() | (1 << 1);
+                self.set_e(value);
+            },
+            0xCC => { 
+                let value = self.get_h() | (1 << 1);
+                self.set_h(value);
+            },
+            0xCD => { 
+                let value = self.get_l() | (1 << 1);
+                self.set_l(value);
+            },
+            0xCE => { 
+                let value = self.get_addr(self.hl) | (1 << 1);
+                self.set_addr(self.hl, value);
+            },
+            0xCF => { 
+                let value = self.get_a() | (1 << 1);
+                self.set_a(value);
+            },
+            0xD0 => { // SET 2
+                let value = self.get_b() | (1 << 2);
+                self.set_b(value);
+            },
+            0xD1 => { 
+                let value = self.get_c() | (1 << 2);
+                self.set_c(value);
+            },
+            0xD2 => { 
+                let value = self.get_d() | (1 << 2);
+                self.set_d(value);
+            },
+            0xD3 => { 
+                let value = self.get_e() | (1 << 2);
+                self.set_e(value);
+            },
+            0xD4 => { 
+                let value = self.get_h() | (1 << 2);
+                self.set_h(value);
+            },
+            0xD5 => { 
+                let value = self.get_l() | (1 << 2);
+                self.set_l(value);
+            },
+            0xD6 => { 
+                let value = self.get_addr(self.hl) | (1 << 2);
+                self.set_addr(self.hl, value);
+            },
+            0xD7 => { 
+                let value = self.get_a() | (1 << 2);
+                self.set_a(value);
+            },
+            0xD8 => { // SET 3
+                let value = self.get_b() | (1 << 3);
+                self.set_b(value);
+            },
+            0xD9 => { 
+                let value = self.get_c() | (1 << 3);
+                self.set_c(value);
+            },
+            0xDA => { 
+                let value = self.get_d() | (1 << 3);
+                self.set_d(value);
+            },
+            0xDB => { 
+                let value = self.get_e() | (1 << 3);
+                self.set_e(value);
+            },
+            0xDC => { 
+                let value = self.get_h() | (1 << 3);
+                self.set_h(value);
+            },
+            0xDD => { 
+                let value = self.get_l() | (1 << 3);
+                self.set_l(value);
+            },
+            0xDE => { 
+                let value = self.get_addr(self.hl) | (1 << 3);
+                self.set_addr(self.hl, value);
+            },
+            0xDF => { 
+                let value = self.get_a() | (1 << 3);
+                self.set_a(value);
+            },
+            0xE0 => { // SET 4
+                let value = self.get_b() | (1 << 4);
+                self.set_b(value);
+            },
+            0xE1 => { 
+                let value = self.get_c() | (1 << 4);
+                self.set_c(value);
+            },
+            0xE2 => { 
+                let value = self.get_d() | (1 << 4);
+                self.set_d(value);
+            },
+            0xE3 => { 
+                let value = self.get_e() | (1 << 4);
+                self.set_e(value);
+            },
+            0xE4 => { 
+                let value = self.get_h() | (1 << 4);
+                self.set_h(value);
+            },
+            0xE5 => { 
+                let value = self.get_l() | (1 << 4);
+                self.set_l(value);
+            },
+            0xE6 => { 
+                let value = self.get_addr(self.hl) | (1 << 4);
+                self.set_addr(self.hl, value);
+            },
+            0xE7 => { 
+                let value = self.get_a() | (1 << 4);
+                self.set_a(value);
+            },
+            0xE8 => { // SET 5
+                let value = self.get_b() | (1 << 5);
+                self.set_b(value);
+            },
+            0xE9 => { 
+                let value = self.get_c() | (1 << 5);
+                self.set_c(value);
+            },
+            0xEA => { 
+                let value = self.get_d() | (1 << 5);
+                self.set_d(value);
+            },
+            0xEB => { 
+                let value = self.get_e() | (1 << 5);
+                self.set_e(value);
+            },
+            0xEC => { 
+                let value = self.get_h() | (1 << 5);
+                self.set_h(value);
+            },
+            0xED => { 
+                let value = self.get_l() | (1 << 5);
+                self.set_l(value);
+            },
+            0xEE => { 
+                let value = self.get_addr(self.hl) | (1 << 5);
+                self.set_addr(self.hl, value);
+            },
+            0xEF => { 
+                let value = self.get_a() | (1 << 5);
+                self.set_a(value);
+            },
+            0xF0 => { // SET 6
+                let value = self.get_b() | (1 << 6);
+                self.set_b(value);
+            },
+            0xF1 => { 
+                let value = self.get_c() | (1 << 6);
+                self.set_c(value);
+            },
+            0xF2 => { 
+                let value = self.get_d() | (1 << 6);
+                self.set_d(value);
+            },
+            0xF3 => { 
+                let value = self.get_e() | (1 << 6);
+                self.set_e(value);
+            },
+            0xF4 => { 
+                let value = self.get_h() | (1 << 6);
+                self.set_h(value);
+            },
+            0xF5 => { 
+                let value = self.get_l() | (1 << 6);
+                self.set_l(value);
+            },
+            0xF6 => { 
+                let value = self.get_addr(self.hl) | (1 << 6);
+                self.set_addr(self.hl, value);
+            },
+            0xF7 => { 
+                let value = self.get_a() | (1 << 6);
+                self.set_a(value);
+            },
+            0xF8 => { // SET 7
+                let value = self.get_b() | (1 << 7);
+                self.set_b(value);
+            },
+            0xF9 => { 
+                let value = self.get_c() | (1 << 7);
+                self.set_c(value);
+            },
+            0xFA => { 
+                let value = self.get_d() | (1 << 7);
+                self.set_d(value);
+            },
+            0xFB => { 
+                let value = self.get_e() | (1 << 7);
+                self.set_e(value);
+            },
+            0xFC => { 
+                let value = self.get_h() | (1 << 7);
+                self.set_h(value);
+            },
+            0xFD => { 
+                let value = self.get_l() | (1 << 7);
+                self.set_l(value);
+            },
+            0xFE => { 
+                let value = self.get_addr(self.hl) | (1 << 7);
+                self.set_addr(self.hl, value);
+            },
+            0xFF => { 
+                let value = self.get_a() | (1 << 7);
+                self.set_a(value);
+            },
 
 
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
