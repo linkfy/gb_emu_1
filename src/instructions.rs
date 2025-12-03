@@ -7,7 +7,7 @@ pub struct Instruction {
 pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "NOP", bytes: 1, cycles: 1},       // 0x0
     Instruction {name: "LD BC, d16", bytes: 3, cycles: 3}, // 0x01
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x02
+    Instruction {name: "LD (BC), A", bytes: 1, cycles: 2}, // 0x02
     Instruction {name: "INC BC", bytes: 1, cycles: 2}, // 0x03
     Instruction {name: "INC B", bytes: 1, cycles: 1}, // 0x04
     Instruction {name: "DEC B", bytes: 1, cycles: 1}, // 0x05
@@ -63,7 +63,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "SCF", bytes: 1, cycles: 1}, // 0x37
     Instruction {name: "JR C, s8", bytes: 2, cycles: 3}, // 0x38
     Instruction {name: "ADD HL, SP", bytes: 1, cycles: 2}, // 0x39
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x3A
+    Instruction {name: "LD A, (HL-)", bytes: 1, cycles: 2}, // 0x3A
     Instruction {name: "DEC SP", bytes: 1, cycles: 2}, // 0x3B
     Instruction {name: "INC A", bytes: 1, cycles: 1}, // 0x3C
     Instruction {name: "DEC A", bytes: 1, cycles: 1}, // 0x3D

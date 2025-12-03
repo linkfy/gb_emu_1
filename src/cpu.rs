@@ -352,6 +352,10 @@ ima = {:04X}\t rom = {:04X}
             0x01 => { // LD BC, d16
                 self.bc = self.fetch_word();
             },
+            0x02 => {// LD (BC), A
+                let value = self.get_a();
+                self.set_addr(self.bc, value);
+            }
             0x03 => { //INC BC
                 self.bc = self.bc.wrapping_add(1);
             },
@@ -759,6 +763,11 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c( (hl as u32) + (sp as u32) > 0xFFFF);
                 
                 self.hl = result;                
+            },
+            0x3A => {// LD A, (HL-)
+                let value = self.get_addr(self.hl);
+                self.hl = self.hl.wrapping_sub(1);
+                self.set_a(value);
             },
             0x3B => { //DEC SP
                 self.sp = self.sp.wrapping_sub(1);
