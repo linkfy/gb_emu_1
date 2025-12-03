@@ -21,6 +21,7 @@ pub struct MMU<'a> {
     pub scy: u8, // 0xFF42 SCY
     pub scx: u8, // 0xFF43 SCX
     pub ly: u8, // 0xFF44 LCDC Y-Coordinate
+    pub lyc: u8, // 0xFF45 LYC Y-Coordinate Compare
     pub bgp: u8, // 0xFF47 BGP
     pub ie: u8, // 0xFFFF
     rom: &'a ROM,
@@ -47,6 +48,7 @@ impl<'a> MMU<'a> {
             scy: 0x0,
             scx: 0x0,
             ly: 0x0,
+            lyc: 0x0,
             bgp: 0xFC,
             ie: 0x0,
             rom,
@@ -86,6 +88,7 @@ impl<'a> MMU<'a> {
                     0xFF42 => self.scy,
                     0xFF43 => self.scx,
                     0xFF44 => self.ly,
+                    0xFF45 => self.lyc,
                     0xFF47 => self.bgp,
                     _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
@@ -150,6 +153,7 @@ impl<'a> MMU<'a> {
                     0xFF42 => self.scy = value,
                     0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter
+                    0xFF45 => self.lyc = value, 
                     0xFF47 => self.bgp = value,
                     _ => {panic!("SET_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
