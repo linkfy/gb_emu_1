@@ -105,10 +105,10 @@ impl<'a> MMU<'a> {
     pub fn set_byte(&mut self, addr: u16, value: u8) {
        match addr {
             0x0000 ..= 0x3FFF => { // ROM BANK 0
-                panic!("SET BYTE: Trying to write to ROM");
+                panic!("SET BYTE: Trying to write to ROM BANK 0");
             },
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
-                panic!("SET BYTE: Trying to write to ROM");
+                panic!("SET BYTE: Trying to write to ROM BANK");
             },
             0x8000 ..=0x9FFF => self.vram[addr as usize - 0x8000] = value, // Video RAM
             0xA000 ..=0xBFFF => { // Switchable RAM Bank

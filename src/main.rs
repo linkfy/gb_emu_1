@@ -3,6 +3,7 @@ mod cpu;
 mod memory;
 mod rom;
 mod instructions;
+mod ppu;
 
 use std::io::{self, Read};
 use std::path::{Path};
@@ -10,11 +11,13 @@ use std::path::{Path};
 use cpu::CPU;
 use memory::MMU;
 use rom::ROM;
+use ppu::PPU;
 
-fn print_vram_ascii(cpu:&CPU) {
+
+fn print_vram_ascii(mmu:&MMU) {
     for y in 0..18 { // 32 tiles x row
         for x in 0..20 {
-            let tile = cpu.mmu.vram[0x1800 + y * 32 + x];
+            let tile = mmu.vram[0x1800 + y * 32 + x];
             let c = match tile {
                 0x00 => ' ',
                 0xFF => '#',
@@ -40,26 +43,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/08-misc instrs.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/09-op r,r.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/10-bit ops.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/11-op a,(hl).gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/11-op a,(hl).gb");
+    
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
-    let mut cpu = CPU::new(&mut mmu);
+    let mut cpu = CPU::new();
+    let mut ppu = PPU::new();
+    
     
     while true {
-        // Decode instruction
-        cpu.step(false);
-        // if cpu.mmu.lcdc & 0x80 != 0 && counter % 200000 == 0 {
-        //     println!("Render!");
-        //     print_vram_ascii(&cpu);
-        // }
+
+        let cycles = cpu.step(&mut mmu, true);
+        ppu.step(&mut mmu, cycles);
         
-        
-        // let mut _buf = String::new();
-        // let _ = io::stdin().read_line(&mut _buf);
     };
     Ok(())
 
-    //let result: u8 = mmu.read(KB_32 as u16);
-    //println!("Read value: {}",result);
 }

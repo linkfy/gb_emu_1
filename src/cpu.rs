@@ -7,7 +7,7 @@ use crate::instructions::OPCODES_CB;
 
 
 
-pub struct CPU<'a> {
+pub struct CPU {
     pub pc: u16,
     pub sp: u16,
     pub af: u16,
@@ -19,12 +19,11 @@ pub struct CPU<'a> {
     pub timer_counter: u16,
     pub halted: bool,
     pub halt_bug: bool, 
-    pub mmu: &'a mut MMU<'a>,
 }
 
 macro_rules! make_reg_accessors {
     ($get_high:ident, $set_high:ident, $get_low:ident, $set_low:ident, $pair:ident) => {
-        impl<'a> CPU<'a> {
+        impl CPU {
             fn $get_high(&self) -> u8 {
                 return (self.$pair >> 8) as u8
             }
@@ -51,8 +50,8 @@ make_reg_accessors!(get_b, set_b, get_c, set_c, bc);
 make_reg_accessors!(get_d, set_d, get_e, set_e, de);
 make_reg_accessors!(get_h, set_h, get_l, set_l, hl);
 
-impl<'a> CPU<'a> {
-    pub fn new(mmu: &'a mut MMU<'a> ) -> Self {
+impl<'a> CPU {
+    pub fn new() -> Self {
         // Initial values after booting
         CPU {
             pc: 0x0100, 
@@ -62,14 +61,13 @@ impl<'a> CPU<'a> {
             ime: false,
             ei_pending: false,
             timer_counter: 0x0,
-            mmu: mmu,
             halted: false,
             halt_bug: false,
         }
     }
 
-    pub fn fetch_byte(&mut self) -> u8 {
-        let data = self.mmu.fetch_byte(self.pc);
+    pub fn fetch_byte(&mut self, mmu: &mut MMU<'a>) -> u8 {
+        let data = mmu.fetch_byte(self.pc);
         if self.halt_bug {
             // Not increment in this cycle
             self.halt_bug = false;
@@ -79,13 +77,13 @@ impl<'a> CPU<'a> {
         data
     }
 
-    pub fn get_addr(&self, addr: u16) -> u8 {
-        let data = self.mmu.fetch_byte(addr);
+    pub fn get_addr(&self, mmu: &mut MMU<'a>, addr: u16) -> u8 {
+        let data = mmu.fetch_byte(addr);
         data
     }
 
-    pub fn set_addr(&mut self, addr: u16, value: u8) {
-        self.mmu.set_byte(addr, value);
+    pub fn set_addr(&mut self, mmu: &mut MMU<'a>, addr: u16, value: u8) {
+        mmu.set_byte(addr, value);
     }
 
     fn set_flag_z(&mut self, value: bool) {
@@ -136,15 +134,15 @@ impl<'a> CPU<'a> {
         (self.af & 0b0100_0000) != 0
     }
 
-    fn update_timer(&mut self, cycles: u16) {
+    fn update_timer(&mut self, mmu: &mut MMU<'a>, cycles: u16) {
         let tcycles = cycles * 4;
         // We increment it without "get_addr/set_addr" because trying to write as a 'program' set it to 0
-        self.mmu.div = self.mmu.div.wrapping_add(tcycles as u16); 
+        mmu.div = mmu.div.wrapping_add(tcycles as u16); 
         
         self.timer_counter = self.timer_counter.wrapping_add(tcycles as u16);
 
         // TAC: Timer control
-        let tac = self.get_addr(0xFF07);
+        let tac = self.get_addr(mmu, 0xFF07);
         if (tac & 0x04) == 0 { return;} // Time disabled
 
         // Freq readed in TAC bits 1-0 in T-Cycles
@@ -163,46 +161,46 @@ impl<'a> CPU<'a> {
         if self.timer_counter >= period {
             self.timer_counter = self.timer_counter % period;
             // The internal timer counter
-            let tima = self.mmu.fetch_byte(0xFF05);
+            let tima = mmu.fetch_byte(0xFF05);
             let next = tima.wrapping_add(1);
             if next == 0x00 {
                 // Overflow!
                 // Get time Modulo value
-                let tma = self.get_addr(0xFF06);
+                let tma = self.get_addr(mmu, 0xFF06);
                 // Set time modulo value to internal timer
-                self.set_addr(0xFF05, tma);
+                self.set_addr(mmu, 0xFF05, tma);
                 // set interrupt flag bit timer 0x04
-                let interrupt_flag = self.get_addr(0xFF0F) | 0x04;
-                self.set_addr(0xFF0F, interrupt_flag);
+                let interrupt_flag = self.get_addr(mmu, 0xFF0F) | 0x04;
+                self.set_addr(mmu, 0xFF0F, interrupt_flag);
             } else {
-                self.set_addr(0xFF05, next);
+                self.set_addr(mmu, 0xFF05, next);
             }
 
         }
     }
 
 
-    pub fn fetch_word(&mut self) -> u16 {
-        let lo = self.fetch_byte() as u16;
-        let hi = self.fetch_byte() as u16;
+    pub fn fetch_word(&mut self, mmu: &mut MMU<'a>) -> u16 {
+        let lo = self.fetch_byte(mmu) as u16;
+        let hi = self.fetch_byte(mmu) as u16;
         (hi << 8) | lo
     }
 
-    pub fn step(&mut self, debug: bool) {
+    pub fn step(&mut self, mmu: &mut MMU<'a>, debug: bool) -> u16 {
         if self.ei_pending {
             self.ime = true;
             self.ei_pending = false;
         }
         if self.halted {
-            let ie = self.get_addr(0xFFFF);
-            let interrupt_flag = self.get_addr(0xFF0F);
+            let ie = self.get_addr(mmu, 0xFFFF);
+            let interrupt_flag = self.get_addr(mmu, 0xFF0F);
             // Interrupt pending? Get out of halt
             if (ie & interrupt_flag & 0x1F) != 0 {
                 self.halted = false;
             } else {
-                self.update_timer(1);
+                self.update_timer(mmu, 1);
                 if debug {println!("halted step!");}
-                return;
+                return 1;
             }
         }
         // decode instruction
@@ -211,7 +209,7 @@ impl<'a> CPU<'a> {
             self.show_registers();
         }
         let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
-        let opcode = self.fetch_byte();
+        let opcode = self.fetch_byte(mmu);
 
         // Handle operation
         let mut cycles = 0; 
@@ -219,19 +217,19 @@ impl<'a> CPU<'a> {
             if debug {
                 println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            cycles = self.handle_opcode(opcode, false, debug);
+            cycles = self.handle_opcode(mmu, opcode, false, debug);
         } else {
             if debug {
                 println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            cycles = self.handle_opcode(opcode, true, debug);
+            cycles = self.handle_opcode(mmu, opcode, true, debug);
 
         }
-        self.update_timer(cycles);
+        self.update_timer(mmu, cycles);
 
         if self.ime {
-            let ie = self.get_addr(0xFFFF); // Interrupt enabled indicator
-            let mut interrupt_flag = self.get_addr(0xFF0F); // Interrupt Status
+            let ie = self.get_addr(mmu, 0xFFFF); // Interrupt enabled indicator
+            let mut interrupt_flag = self.get_addr(mmu, 0xFF0F); // Interrupt Status
             let fired = (ie & interrupt_flag) & 0x1F; // Get only valid bits
             
 
@@ -251,10 +249,10 @@ impl<'a> CPU<'a> {
 
                 // Clean bit in interrupt flag
                 interrupt_flag &= !(1 << fired.trailing_zeros());
-                self.set_addr(0xFF0F, interrupt_flag);
+                self.set_addr(mmu, 0xFF0F, interrupt_flag);
 
                 // Save on stack pc, and jump to vector
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = addr;
             }
         }
@@ -263,11 +261,12 @@ impl<'a> CPU<'a> {
         if debug {
             println!("Step!");
         }
-
+        
+        cycles
         
     }
 
-    pub fn handle_opcode(&mut self, opcode: u8, is_cb: bool, debug: bool) -> u16 { // Returns cycles
+    pub fn handle_opcode(&mut self, mmu: &mut MMU<'a>, opcode: u8, is_cb: bool, debug: bool) -> u16 { // Returns cycles
         
         let table = if is_cb {&OPCODES_CB} else {&OPCODES};
         let instr = &table[opcode as usize];
@@ -286,7 +285,7 @@ impl<'a> CPU<'a> {
         }
 
         
-        self.execute_opcode(opcode);
+        self.execute_opcode(mmu, opcode);
             
         
 
@@ -320,41 +319,41 @@ ima = {:04X}\t rom = {:04X}
         0x0, 0x0)
     }
 
-    fn push_word_stack(&mut self, value: u16) {
+    fn push_word_stack(&mut self, mmu:&mut MMU<'a>, value: u16) {
         self.sp = self.sp.wrapping_sub(1);
-        self.set_addr(self.sp, (value >> 8) as u8);
+        self.set_addr(mmu, self.sp, (value >> 8) as u8);
         self.sp = self.sp.wrapping_sub(1);
-        self.set_addr(self.sp, (value & 0xFF) as u8);
+        self.set_addr(mmu, self.sp, (value & 0xFF) as u8);
     }
 
-    fn pop_word_stack(&mut self) -> u16 {
-        let lo = self.get_addr(self.sp) as u16;
+    fn pop_word_stack(&mut self, mmu:&mut MMU<'a>) -> u16 {
+        let lo = self.get_addr(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
-        let hi = self.get_addr(self.sp) as u16;
+        let hi = self.get_addr(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
         (hi << 8) | lo
     }
 
-    fn push_byte_stack(&mut self, value: u8) {
+    fn push_byte_stack(&mut self, mmu:&mut MMU<'a>, value: u8) {
         self.sp = self.sp.wrapping_sub(1);
-        self.set_addr(self.sp, value as u8);
+        self.set_addr(mmu, self.sp, value as u8);
     }
 
-    fn pop_byte_stack(&mut self) -> u8 {
-        let value = self.get_addr(self.sp);
+    fn pop_byte_stack(&mut self, mmu:&mut MMU<'a>) -> u8 {
+        let value = self.get_addr(mmu, self.sp);
         self.sp = self.sp.wrapping_add(1);
         value
     }
 
-    fn execute_opcode(&mut self, opcode: u8) {
+    fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
             0x00 => {}, // NOP
             0x01 => { // LD BC, d16
-                self.bc = self.fetch_word();
+                self.bc = self.fetch_word(mmu);
             },
             0x02 => {// LD (BC), A
                 let value = self.get_a();
-                self.set_addr(self.bc, value);
+                self.set_addr(mmu, self.bc, value);
             }
             0x03 => { //INC BC
                 self.bc = self.bc.wrapping_add(1);
@@ -380,7 +379,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x06 => { // LD B, d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 self.set_b(value);
             },
             0x07 => { // RLCA
@@ -397,9 +396,9 @@ ima = {:04X}\t rom = {:04X}
             0x08 => { // LD(a16), SP
                 let lo_sp: u8 = (self.sp & 0xFF) as u8;
                 let hi_sp: u8 = ((self.sp>>8) & 0xFF) as u8;
-                let addr = self.fetch_word();
-                self.set_addr(addr, lo_sp);
-                self.set_addr(addr+1, hi_sp);
+                let addr = self.fetch_word(mmu);
+                self.set_addr(mmu, addr, lo_sp);
+                self.set_addr(mmu, addr+1, hi_sp);
             },
             0x09 => { // ADD HL, BC
                 let hl = self.hl;
@@ -414,7 +413,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x0A => { // LD A, (BC)
-                let value = self.get_addr(self.bc);
+                let value = self.get_addr(mmu, self.bc);
                 self.set_a(value);
             },
             0x0B => { //DEC BC
@@ -442,7 +441,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x0E => { // LD c, d8
-                let val = self.fetch_byte();
+                let val = self.fetch_byte(mmu);
                 self.set_c(val);
             },
             0x0F => { // RRCA
@@ -457,10 +456,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit0 == 1);
             },
             0x11 => { //LD DE,d16
-                self.de = self.fetch_word();
+                self.de = self.fetch_word(mmu);
             }, 
             0x12 => { // LD (DE), A
-                self.set_addr(self.de, self.get_a());
+                self.set_addr(mmu, self.de, self.get_a());
             },
             0x13 => { //INC DE
                 self.de = self.de.wrapping_add(1);
@@ -486,7 +485,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x16 => { // LD D, d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 self.set_d(value);
             },
             0x17 => { // RLA
@@ -504,7 +503,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x18 => { // JR s8
                 // Jump relative signed 8bits
-                let offset: i8 = self.fetch_byte() as i8;
+                let offset: i8 = self.fetch_byte(mmu) as i8;
                 // u16 to avoid overflow
                 //self.pc = self.pc.wrapping_add(offset as i16 as u16);
                 self.pc = self.pc.wrapping_add_signed(offset as i16);
@@ -523,7 +522,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x1A => { // LD A, (DE)
-                let value = self.get_addr(self.de);
+                let value = self.get_addr(mmu, self.de);
                 self.set_a(value);
             },
             0x1B => { //DEC DE
@@ -552,7 +551,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x1E => { // LD E, d8
-                let val = self.fetch_byte();
+                let val = self.fetch_byte(mmu);
                 self.set_e(val);
             },
             0x1F => { // RRA
@@ -567,18 +566,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry_out);
             },
             0x20 => { //JR NZ, s8
-                let val:i8 = self.fetch_byte() as i8;
+                let val:i8 = self.fetch_byte(mmu) as i8;
                 if !self.get_flag_z() {
                     // Use i16 to avoid overflow in sum
                     self.pc = ((self.pc as i16) + (val as i16)) as u16;
                 }
             },
             0x21 => {   //LD HL, d16
-                self.hl = self.fetch_word();
+                self.hl = self.fetch_word(mmu);
             },
             0x22 => { //LD (HL+), A
                 let value = self.get_a();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
                 self.hl = self.hl.wrapping_add(1);
             },
             0x23 => { //INC HL
@@ -605,7 +604,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x26 => { // LD H, d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 self.set_h(value);
             },
             0x27 => { // DAA
@@ -642,7 +641,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(new_carry || c);
             },
             0x28 => { // JR Z, s8
-                let offset: i8 = self.fetch_byte() as i8;
+                let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_z() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
@@ -659,7 +658,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x2A => { // LD A, (HL+)
-                let val = self.get_addr(self.hl);
+                let val = self.get_addr(mmu, self.hl);
                 self.hl+=1;
                 self.set_a(val);
             },
@@ -688,7 +687,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x2E => { // LD L, d8
-                let val = self.fetch_byte();
+                let val = self.fetch_byte(mmu);
                 self.set_l(val);
             },
             0x2F => { // CPL
@@ -699,18 +698,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
             },
             0x30 => { // JR NC, s8
-                let offset: i8 = self.fetch_byte() as i8;
+                let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_c() == false {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 } 
             }
             0x31 => { // LD SP, d16
-                let val = self.fetch_word(); // Get 2 inmediate data
+                let val = self.fetch_word(mmu); // Get 2 inmediate data
                 self.sp = val;
             },
             0x32 => { //LD (HL-), A
                 let value = self.get_a();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
                 self.hl = self.hl.wrapping_sub(1);
             },
             0x33 => { //INC SP
@@ -719,25 +718,25 @@ ima = {:04X}\t rom = {:04X}
             0x34 => { //INC (HL)
                 //             Z N H     C
                 // Doing flags Z 0 8-bit -
-                let old: u8 = self.get_addr(self.hl);
+                let old: u8 = self.get_addr(mmu, self.hl);
                 let new_val = old.wrapping_add(1);
-                self.set_addr(self.hl, new_val);
+                self.set_addr(mmu, self.hl, new_val);
                 self.set_flag_z(new_val == 0);
                 self.set_flag_n(false);
                 self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
             },
             0x35 => { // DEC (HL)
                 //Flags: Z 1 8-bit -
-                let old: u8 = self.get_addr(self.hl);
+                let old: u8 = self.get_addr(mmu, self.hl);
                 let new_val = old.wrapping_sub(1);
-                self.set_addr(self.hl, new_val);
+                self.set_addr(mmu, self.hl, new_val);
                 self.set_flag_z(new_val == 0);
                 self.set_flag_n(true);
                 self.set_flag_h((old & 0x0F) == 0x0);
             },
             0x36 => { // LD (HL), d8
-                let value = self.fetch_byte();
-                self.set_addr(self.hl, value);
+                let value = self.fetch_byte(mmu);
+                self.set_addr(mmu, self.hl, value);
             },
             0x37 => { // SCF
                 //Flags: - 0 0 1
@@ -747,7 +746,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x38 => { // JR C, s8
-                let offset: i8 = self.fetch_byte() as i8;
+                let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_c() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 }
@@ -765,7 +764,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x3A => {// LD A, (HL-)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.hl = self.hl.wrapping_sub(1);
                 self.set_a(value);
             },
@@ -794,7 +793,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x3E => { // LD a, d8
-                let val = self.fetch_byte();
+                let val = self.fetch_byte(mmu);
                 self.set_a(val);
 
             },
@@ -824,7 +823,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_b(self.get_l());
             },
             0x46 => { // LD B, (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_b(value);
             },
             0x47 => { // LD B, A
@@ -849,7 +848,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_c(self.get_l());
             },
             0x4E => { // LD C, (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_c(value);
             },
             0x4F => { // LD C, A
@@ -874,7 +873,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_d(self.get_l());
             },
             0x56 => { // LD D, (HL)
-                let value= self.get_addr(self.hl);
+                let value= self.get_addr(mmu, self.hl);
                 self.set_d(value);
             },
             0x57 => { // LD D, A
@@ -899,7 +898,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_e(self.get_l());
             },
             0x5E => { // LD E, (HL)
-                let value= self.get_addr(self.hl);
+                let value= self.get_addr(mmu, self.hl);
                 self.set_e(value);
             },
             0x5F => { // LD E, A
@@ -924,7 +923,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_h(self.get_l());
             },
             0x66 => { // LD H, (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_h(value);
             },
             0x67 => { // LD H, A
@@ -950,7 +949,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(self.get_l());
             },
             0x6E => { // LD L, (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_l(value);
             },
             0x6F => { // LD L, A
@@ -958,35 +957,35 @@ ima = {:04X}\t rom = {:04X}
             },
             0x70 => { // LD (HL), B
                 let value = self.get_b();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x71 => { // LD (HL), C
                 let value = self.get_c();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x72 => { // LD (HL), D
                 let value = self.get_d();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x73 => { // LD (HL), E
                 let value = self.get_e();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x74 => { // LD (HL), H
                 let value = self.get_h();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x75 => { // LD (HL), L
                 let value = self.get_l();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x76 => { // HALT
                 if self.ime {
                     self.halted = true;
                 } else {
                     // Pending interrupts? do not stop but maybe halt bug
-                    let ie = self.get_addr(0xFFFF);
-                    let interrupt_flag = self.get_addr(0xFF0F);
+                    let ie = self.get_addr(mmu, 0xFFFF);
+                    let interrupt_flag = self.get_addr(mmu, 0xFF0F);
                     if(ie & interrupt_flag & 0x1F) != 0 {
                         // Halt bug dont stopm but PC increments incorrectly
                         self.halt_bug = true;
@@ -998,7 +997,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x77 => { // LD (HL), A
                 let value = self.get_a();
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
             },
             0x78 => { // LD A, B
                 self.set_a(self.get_b());
@@ -1019,7 +1018,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_a(self.get_l());
             },
             0x7E => { // LD A, (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_a(value);
             },
             0x7F => { // LD A, A
@@ -1099,7 +1098,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x86 => { // ADD A, (HL)
                 let a = self.get_a();
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let result = a.wrapping_add(value);
                 self.set_a(result);
 
@@ -1213,7 +1212,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x8E => { // ADC A, (HL)
                 let a = self.get_a();
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let carry = if self.get_flag_c() {1u8} else {0u8};
 
                 let sum = a as u16 + value as u16 + carry as u16;
@@ -1315,7 +1314,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x96 => { // SUB (HL)
                 let a = self.get_a();
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let result = a.wrapping_sub(value);
                 self.set_a(result);
 
@@ -1441,7 +1440,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x9E => { // SBC A, (HL)
                 let a = self.get_a();
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let carry = if self.get_flag_c() {1u8} else {0u8};
 
                 let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
@@ -1535,7 +1534,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0xA6 => { // AND (HL)
                 let a = self.get_a();
-                let result = a & self.get_addr(self.hl);
+                let result = a & self.get_addr(mmu, self.hl);
                 self.set_a(result);
                 
                 self.set_flag_z(result == 0);
@@ -1608,7 +1607,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);       
             },
             0xAE => { // XOR (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let result = self.get_a() ^ value;
                 self.set_a(result);
                 self.set_flag_z(result == 0);
@@ -1668,7 +1667,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);
             },
             0xB6 => { // OR (HL)
-                self.set_a(self.get_a() | self.get_addr(self.hl));
+                self.set_a(self.get_a() | self.get_addr(mmu, self.hl));
                 self.set_flag_z(self.get_a() == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
@@ -1755,7 +1754,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0xBE => { // CP (HL)
                 let a = self.get_a();
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let result = a.wrapping_sub(value);
 
                 // Flags: Z 1 8-bit 8-bit
@@ -1780,38 +1779,38 @@ ima = {:04X}\t rom = {:04X}
             0xC0=> { // RET NZ
                 let z = self.get_flag_z();
                 if !z {
-                    let ret_addr  = self.pop_word_stack();
+                    let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 }
             },
             0xC1 => { // POP BC
-                self.bc = self.pop_word_stack();
+                self.bc = self.pop_word_stack(mmu);
             },
             0xC2 => { // JP NZ, a16
-                let addr: u16 = self.fetch_word();
+                let addr: u16 = self.fetch_word(mmu);
                 if !self.get_flag_z() {
                     self.pc = addr;
                 }
             },
             0xC3 => { // JP a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 self.pc = addr;
             },
             0xC4 => { // CALL NZ, a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 if self.get_flag_z() == false {
                     let ret_addr = self.pc;
-                    self.push_word_stack(ret_addr);
+                    self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 }
             },
             0xC5 => { // PUSH BC
-                self.push_word_stack(self.bc);
+                self.push_word_stack(mmu, self.bc);
             },
             0xC6 => { //ADD A, d8
                 
                 //Flags: Z 0 8-bit 8-bit
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let a = self.get_a();
                 let result = a.wrapping_add(value);
                 self.set_a(result);
@@ -1824,48 +1823,48 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xC7 => { // RST 0
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0000; 
             },
             0xC8=> { // RET Z
                 let z = self.get_flag_z();
                 if z {
-                    let ret_addr  = self.pop_word_stack();
+                    let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 }
             },
             0xC9 => { // RET
                 // Pop from stack
-                let ret_addr  = self.pop_word_stack();
+                let ret_addr  = self.pop_word_stack(mmu);
                 self.pc = ret_addr;
             },
             0xCA => { // JP Z, a16
-                let addr: u16 = self.fetch_word();
+                let addr: u16 = self.fetch_word(mmu);
                 if self.get_flag_z() {
                     self.pc = addr;
                 }
             },
             0xCB => {
-                self.execute_opcode_cb();
+                self.execute_opcode_cb(mmu);
             },
             0xCC => { // CALL Z, a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 let ret_addr = self.pc;
                 if self.get_flag_z() {
                     // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(ret_addr);
+                    self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 }
             },
             0xCD => { // CALL a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 let ret_addr = self.pc;
                 // Push PC+2 (return address) and jump to a16
-                self.push_word_stack(ret_addr);
+                self.push_word_stack(mmu, ret_addr);
                 self.pc = addr;
             },
             0xCE => { // ADC A, d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let a = self.get_a();
                 let carry = self.get_flag_c() as u8;
                 let result = a.wrapping_add(value).wrapping_add(carry);
@@ -1877,41 +1876,41 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c((a as u16) + (value as u16) + (carry as u16) > 0xFF);
             },
             0xCF => { // RST 1
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0008; 
             },
             0xD0 => { // RET NC
                 let carry = self.get_flag_c();
                 if !carry {
-                    let ret_addr  = self.pop_word_stack();
+                    let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 }
             },
             0xD1 => { // POP DE
-                self.de = self.pop_word_stack();
+                self.de = self.pop_word_stack(mmu);
             },
             0xD2 => { // JP NC, a16
-                let addr: u16 = self.fetch_word();
+                let addr: u16 = self.fetch_word(mmu);
                 if !self.get_flag_c() {
                     self.pc = addr;
                 }
             },
             0xD4 => { // CALL NC, a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 let ret_addr = self.pc;
                 if !self.get_flag_c() {
                     // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(ret_addr);
+                    self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 }
             },
             0xD5 => { // PUSH DE
-                self.push_word_stack(self.de);
+                self.push_word_stack(mmu, self.de);
 
             }
             0xD6 => { // SUB d8
                 // Flags: Z 1 8-bit 8-bit
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let a = self.get_a();
                 let result = a.wrapping_sub(value);
                 self.set_a(result);
@@ -1922,40 +1921,40 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xD7 => { // RST 2
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0010; 
             },
             0xD8 => { // RET C
                 let c = self.get_flag_c();
                 if c {
-                    let ret_addr  = self.pop_word_stack();
+                    let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 }
             },
             0xD9 => { // RETI
                 // Pop from stack
-                let ret_addr  = self.pop_word_stack();
+                let ret_addr  = self.pop_word_stack(mmu);
                 self.pc = ret_addr;
                 // Re-enable interrupts
                 self.ime = true;
             },
             0xDA => { // JP C, a16
-                let addr: u16 = self.fetch_word();
+                let addr: u16 = self.fetch_word(mmu);
                 if self.get_flag_c() {
                     self.pc = addr;
                 }
             },
             0xDC => { // CALL C, a16
-                let addr = self.fetch_word();
+                let addr = self.fetch_word(mmu);
                 let ret_addr = self.pc;
                 if self.get_flag_c() {
                     // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(ret_addr);
+                    self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 }
             },
             0xDE => { // SBC a, d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let a = self.get_a();
                 let carry = if self.get_flag_c() { 1 } else { 0 };
                 let result = a
@@ -1974,7 +1973,7 @@ ima = {:04X}\t rom = {:04X}
                 
             },
             0xDF => { // RST 3
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0018; 
             },
             0xE0 => { // LD (a8), A 
@@ -1984,23 +1983,23 @@ ima = {:04X}\t rom = {:04X}
 
                 //Note: Should specify a 16-bit address in the mnemonic portion for a8, 
                 // although the immediate operand only has the lower-order 8 bits.
-                let addr_lo = self.fetch_byte();
+                let addr_lo = self.fetch_byte(mmu);
                 let addr: u16 = 0xff00 + (addr_lo as u16);
-                self.set_addr(addr, self.get_a());
+                self.set_addr(mmu, addr, self.get_a());
 
             },
             0xE1 => { // POP HL
-                self.hl = self.pop_word_stack();
+                self.hl = self.pop_word_stack(mmu);
             },
             0xE2 => { // LD (C), A
                 let addr = 0xFF00 + self.get_c() as u16;
-                self.set_addr(addr, self.get_a());
+                self.set_addr(mmu, addr, self.get_a());
             },
             0xE5 => { // PUSH HL
-                self.push_word_stack(self.hl);
+                self.push_word_stack(mmu, self.hl);
             },
             0xE6 => { // AND d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 self.set_a(self.get_a() & value);
                 // Flags: Z 0 1 0
                 self.set_flag_z(self.get_a() == 0);
@@ -2010,12 +2009,12 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xE7 => { // RST 4
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0020; 
             },
             0xE8 => { // ADD SP, s8
                 let sp: u16 = self.sp;
-                let value: i8 = self.fetch_byte() as i8;
+                let value: i8 = self.fetch_byte(mmu) as i8;
                 let result = self.sp.wrapping_add_signed(value as i16);
                 
                 //Flags: 0 0 16-bit 16-bit
@@ -2031,11 +2030,11 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = self.hl;
             },
             0xEA => { // LD (a16), A
-                let value = self.fetch_word();
-                self.set_addr(value, self.get_a());
+                let value = self.fetch_word(mmu);
+                self.set_addr(mmu, value, self.get_a());
             },
             0xEE => { // XOR d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 self.set_a(self.get_a() ^ value);
                 // Flags: Z 0 0 0
                 self.set_flag_z(self.get_a() == 0);
@@ -2045,22 +2044,22 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xEF => { // RST 5
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0028; 
             },
             0xF0 => { // LD A, (a8)
-                let addr = 0xFF00 + self.fetch_byte() as u16;
-                let val = self.get_addr(addr);
+                let addr = 0xFF00 + self.fetch_byte(mmu) as u16;
+                let val = self.get_addr(mmu, addr);
                 self.set_a(val);
 
             },
             0xF1 => { // POP AF
                 // Flags are only hi bits
-                self.af = self.pop_word_stack() & 0xFFF0;
+                self.af = self.pop_word_stack(mmu) & 0xFFF0;
             },
             0xF2 => { // LD A, (C)
                 let addr = 0xFF00 + self.get_c() as u16;
-                let val = self.get_addr(addr);
+                let val = self.get_addr(mmu, addr);
                 self.set_a(val);
             },
             0xF3 => { // DI
@@ -2068,10 +2067,10 @@ ima = {:04X}\t rom = {:04X}
             },
             0xF5 => { // PUSH AF
                 //  Flags only bits 4-7 ZNHC
-                self.push_word_stack(self.af & 0xFFF0);
+                self.push_word_stack(mmu, self.af & 0xFFF0);
             },
             0xF6 => { // OR d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let result = self.get_a() | value;
 
                 self.set_a(result);
@@ -2083,12 +2082,12 @@ ima = {:04X}\t rom = {:04X}
             
             },
             0xF7 => { // RST 6
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0030; 
             }, 
             0xF8 => { // LD HL, SP+s8
                 let sp = self.sp;
-                let offset = self.fetch_byte() as i8;
+                let offset = self.fetch_byte(mmu) as i8;
                 let result = sp.wrapping_add_signed(offset as i16);
                 self.hl = result;
 
@@ -2103,8 +2102,8 @@ ima = {:04X}\t rom = {:04X}
                 self.sp = self.hl;
             }
             0xFA => { // LD A, (a16)
-                let addr = self.fetch_word();
-                let value = self.get_addr(addr);
+                let addr = self.fetch_word(mmu);
+                let value = self.get_addr(mmu, addr);
                 self.set_a(value);
 
             },
@@ -2112,7 +2111,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ei_pending = true;
             },
             0xFE => { // CP d8
-                let value = self.fetch_byte();
+                let value = self.fetch_byte(mmu);
                 let a = self.get_a();
                 let result = a.wrapping_sub(value);
                 self.set_flag_z(result == 0);
@@ -2121,7 +2120,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(a < value);
             },
             0xFF => { // RST 7
-                self.push_word_stack(self.pc);
+                self.push_word_stack(mmu, self.pc);
                 self.pc = 0x0038; 
             },
             _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
@@ -2132,8 +2131,8 @@ ima = {:04X}\t rom = {:04X}
         
     }
 
-    fn execute_opcode_cb(&mut self) {
-        let opcode = self.fetch_byte();
+    fn execute_opcode_cb(&mut self, mmu: &mut MMU<'a>) {
+        let opcode = self.fetch_byte(mmu);
         match opcode {
             0x00 => { // RLC B 
                 let value = self.get_b();
@@ -2208,10 +2207,10 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x06 => { // RLC (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let bit7 = (value & 0x80) >> 7;
                 let result = value << 1 | bit7;
-                self.set_addr(self.hl, result);
+                self.set_addr(mmu, self.hl, result);
                 // Flags Z 0 0 B7
                 self.set_flag_z(result == 0);
                 self.set_flag_n(false);
@@ -2298,10 +2297,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit0 == 1);
             },
             0x0E => { // RRC (HL)
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 let bit0 = value & 0x01;
                 let result = value >> 1 | (bit0 << 7);
-                self.set_addr(self.hl, result);
+                self.set_addr(mmu, self.hl, result);
                 // Flags Z 0 0 B0
                 self.set_flag_z(result == 0);
                 self.set_flag_n(false);
@@ -2392,12 +2391,12 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry);
             },
             0x16 => { // RL (HL)
-                let old = self.get_addr(self.hl);
+                let old = self.get_addr(mmu, self.hl);
                 let carry_in = if self.get_flag_c() {1} else {0};
                 let carry = (old & 0x80) != 0; // 0x80 = bit7
                 let value = (old << 1) | (carry_in);
 
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
@@ -2483,11 +2482,11 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry);
             },
             0x1E => { // RR (HL)
-                let old = self.get_addr(self.hl);
+                let old = self.get_addr(mmu, self.hl);
                 let carry_in = if self.get_flag_c() {1} else {0};
                 let carry = (old & 0x01) != 0;
                 let value = (old >> 1) | (carry_in << 7);
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
@@ -2577,11 +2576,11 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry);
             },
             0x26 => { // SLA (HL)
-                let old = self.get_addr(self.hl);
+                let old = self.get_addr(mmu, self.hl);
                 let carry = (old & 0x80) != 0;
                 let value = old << 1;
                 
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
 
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
@@ -2679,12 +2678,12 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry);
             }, 
             0x2E => { // SRA (HL)
-                let old = self.get_addr(self.hl);
+                let old = self.get_addr(mmu, self.hl);
                 let carry = (old & 0x1) != 0;
                 let unchanged_bit = old & 0x80;
                 let value = (old >> 1) | unchanged_bit;
                 
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
 
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
@@ -2765,9 +2764,9 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);
             },
             0x36 => { // SWAP (HL)
-                let hl = self.get_addr(self.hl);
+                let hl = self.get_addr(mmu, self.hl);
                 let result = (hl >> 4) | (hl << 4);
-                self.set_addr(self.hl, result);
+                self.set_addr(mmu, self.hl, result);
                 //Flags: Z 0 0 0
                 self.set_flag_z(result == 0);
                 self.set_flag_n(false);
@@ -2845,10 +2844,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry);
             },
             0x3E => { // SRL (HL)
-                let old = self.get_addr(self.hl);
+                let old = self.get_addr(mmu, self.hl);
                 let carry = (old & 0x01) != 0;
                 let value = old >> 1;
-                self.set_addr(self.hl, value);
+                self.set_addr(mmu, self.hl, value);
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
@@ -2908,7 +2907,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x46 => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 0)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -2964,7 +2963,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x4E => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 1)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3020,7 +3019,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x56 => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 2)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3076,7 +3075,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x5E => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 3)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3132,7 +3131,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x66 => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 4)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3188,7 +3187,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x6E => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 5)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3244,7 +3243,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x76 => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 6)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3300,7 +3299,7 @@ ima = {:04X}\t rom = {:04X}
             },
             0x7E => { 
                 // flags  !rbit 0 1 -
-                let value = self.get_addr(self.hl);
+                let value = self.get_addr(mmu, self.hl);
                 self.set_flag_z((value & (1 << 7)) == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(true);
@@ -3337,8 +3336,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0x86 => { 
-                let value = self.get_addr(self.hl) & !(1 << 0);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 0);
+                self.set_addr(mmu, self.hl, value);
             },
             0x87 => { 
                 let value = self.get_a() & !(1 << 0);
@@ -3369,8 +3368,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0x8E => { 
-                let value = self.get_addr(self.hl) & !(1 << 1);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 1);
+                self.set_addr(mmu, self.hl, value);
             },
             0x8F => { 
                 let value = self.get_a() & !(1 << 1);
@@ -3401,8 +3400,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0x96 => { 
-                let value = self.get_addr(self.hl) & !(1 << 2);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 2);
+                self.set_addr(mmu, self.hl, value);
             },
             0x97 => { 
                 let value = self.get_a() & !(1 << 2);
@@ -3433,8 +3432,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0x9E => { 
-                let value = self.get_addr(self.hl) & !(1 << 3);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 3);
+                self.set_addr(mmu, self.hl, value);
             },
             0x9F => { 
                 let value = self.get_a() & !(1 << 3);
@@ -3465,8 +3464,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xA6 => { 
-                let value = self.get_addr(self.hl) & !(1 << 4);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 4);
+                self.set_addr(mmu, self.hl, value);
             },
             0xA7 => { 
                 let value = self.get_a() & !(1 << 4);
@@ -3497,8 +3496,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xAE => { 
-                let value = self.get_addr(self.hl) & !(1 << 5);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 5);
+                self.set_addr(mmu, self.hl, value);
             },
             0xAF => { 
                 let value = self.get_a() & !(1 << 5);
@@ -3529,8 +3528,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xB6 => { 
-                let value = self.get_addr(self.hl) & !(1 << 6);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 6);
+                self.set_addr(mmu, self.hl, value);
             },
             0xB7 => { 
                 let value = self.get_a() & !(1 << 6);
@@ -3561,8 +3560,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xBE => { 
-                let value = self.get_addr(self.hl) & !(1 << 7);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) & !(1 << 7);
+                self.set_addr(mmu, self.hl, value);
             },
             0xBF => { 
                 let value = self.get_a() & !(1 << 7);
@@ -3593,8 +3592,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xC6 => { 
-                let value = self.get_addr(self.hl) | (1 << 0);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 0);
+                self.set_addr(mmu, self.hl, value);
             },
             0xC7 => { 
                 let value = self.get_a() | (1 << 0);
@@ -3625,8 +3624,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xCE => { 
-                let value = self.get_addr(self.hl) | (1 << 1);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 1);
+                self.set_addr(mmu, self.hl, value);
             },
             0xCF => { 
                 let value = self.get_a() | (1 << 1);
@@ -3657,8 +3656,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xD6 => { 
-                let value = self.get_addr(self.hl) | (1 << 2);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 2);
+                self.set_addr(mmu, self.hl, value);
             },
             0xD7 => { 
                 let value = self.get_a() | (1 << 2);
@@ -3689,8 +3688,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xDE => { 
-                let value = self.get_addr(self.hl) | (1 << 3);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 3);
+                self.set_addr(mmu, self.hl, value);
             },
             0xDF => { 
                 let value = self.get_a() | (1 << 3);
@@ -3721,8 +3720,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xE6 => { 
-                let value = self.get_addr(self.hl) | (1 << 4);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 4);
+                self.set_addr(mmu, self.hl, value);
             },
             0xE7 => { 
                 let value = self.get_a() | (1 << 4);
@@ -3753,8 +3752,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xEE => { 
-                let value = self.get_addr(self.hl) | (1 << 5);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 5);
+                self.set_addr(mmu, self.hl, value);
             },
             0xEF => { 
                 let value = self.get_a() | (1 << 5);
@@ -3785,8 +3784,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xF6 => { 
-                let value = self.get_addr(self.hl) | (1 << 6);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 6);
+                self.set_addr(mmu, self.hl, value);
             },
             0xF7 => { 
                 let value = self.get_a() | (1 << 6);
@@ -3817,8 +3816,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_l(value);
             },
             0xFE => { 
-                let value = self.get_addr(self.hl) | (1 << 7);
-                self.set_addr(self.hl, value);
+                let value = self.get_addr(mmu, self.hl) | (1 << 7);
+                self.set_addr(mmu, self.hl, value);
             },
             0xFF => { 
                 let value = self.get_a() | (1 << 7);
