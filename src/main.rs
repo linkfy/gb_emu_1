@@ -54,7 +54,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     
     while true {
 
-        let cycles = cpu.step(&mut mmu, false);
+        let cycles = cpu.step(&mut mmu, true);
         ppu.step(&mut mmu, cycles);
         
     };

@@ -206,7 +206,7 @@ impl<'a> CPU {
         // decode instruction
         if(debug) {
 
-            self.show_registers();
+            self.show_registers(mmu);
         }
         let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
         let opcode = self.fetch_byte(mmu);
@@ -272,7 +272,7 @@ impl<'a> CPU {
         let instr = &table[opcode as usize];
 
         if instr.name == "UNDEFINED" && !is_cb{
-            self.show_registers();
+            self.show_registers(mmu);
             println!("PC: 0x{:04X} ", self.pc-1);
             println!("[!] Unimplemented opcode 0x{:02X}", opcode);
             while(true) {}
@@ -296,7 +296,7 @@ impl<'a> CPU {
 
     }
 
-    fn show_registers(&self) {
+    fn show_registers(&self, mmu: &MMU) {
         // println!(
         //     "PC 0x{:04X}, SP: 0x{:04X}, AF: 0x{:04X}, BC: 0x{:04X}, DE: 0x{:04X}, HL: 0x{:04X}",
         //     self.pc, self.sp, self.af, self.bc, self.de, self.hl
@@ -310,11 +310,11 @@ sp = {:04X}\t ie = {:04X}
 ime = {:04X}\t spd = {:04X}
 ima = {:04X}\t rom = {:04X}
         ", 
-        self.af, 0x0,
-        self.bc, 0x0,
-        self.de, 0x0,
+        self.af, mmu.lcdc,
+        self.bc, mmu.stat,
+        self.de, mmu.ly,
         self.hl, 0x0,
-        self.sp, 0x0,
+        self.sp, mmu.ie,
         0x0, 0x0,
         0x0, 0x0)
     }

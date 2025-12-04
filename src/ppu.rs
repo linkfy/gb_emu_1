@@ -5,7 +5,6 @@ use crate::memory::MMU;
 pub struct PPU {
     mode: u8,
     dot: u16,
-    ly: u16,
     pub framebuffer: [[u8; 160]; 144], // Index color 0..3
 
 }
@@ -15,7 +14,6 @@ impl PPU {
         PPU {
             mode: 2,
             dot: 0,
-            ly: 0,
             framebuffer: [[0; 160]; 144],
         }
     }
@@ -27,9 +25,9 @@ impl PPU {
 
         if self.dot > 456 {
             self.dot -= 456;
-            self.ly = self.ly.wrapping_add(1);
-            if self.ly >= 154 {
-                self.ly = 0;
+            mmu.ly = mmu.ly.wrapping_add(1);
+            if mmu.ly >= 154 {
+                mmu.ly = 0;
             }
 
         }
@@ -47,7 +45,7 @@ impl PPU {
         let old_mode = self.mode;
 
         // Calculate actual mode nased on LY and dot values
-        if self.ly >= 144 {
+        if mmu.ly >= 144 {
             self.mode = 1; // VBlank
         } else {    
             self.mode = match self.dot {
@@ -69,7 +67,7 @@ impl PPU {
         
         // Check LY == LYC
         let lyc = mmu.fetch_byte(0xFF45);
-        let coincidence = self.ly as u8 == lyc;
+        let coincidence = mmu.ly as u8 == lyc;
         // Set new LY == LYC in bit 2
         if coincidence {
             stat |= 0b0000_0100; // Bit 2 = 1
@@ -78,14 +76,15 @@ impl PPU {
         }
         // Write Stat and LY to memory
         mmu.set_byte(0xFF41, stat);
-        mmu.set_byte(0xFF44, self.ly as u8);
+        // We can not do this directly: it resets ly called from memory bus: mmu.set_byte(0xFF44, mmu.ly as u8);
+        // Instead we used mmu.ly to avoid bus reset
 
         /////////////////////////
         // Generate interrupts //
         /////////////////////////
         
         // VBlank Interrupt: we are at line 144 and dot is 0
-        if self.ly == 144 && self.dot == 0 {
+        if mmu.ly == 144 && self.dot == 0 {
             // IF: 7,6,5    4       3     2    1   0
             //     ---    joypad Serial Timer LCD VBlank
             let if_reg = mmu.fetch_byte(0xFF0F); // Interrupt Flag
@@ -137,7 +136,7 @@ impl PPU {
         }
 
         // Render
-        // if mode_changed && self.mode == 0 && self.ly < 144 {
+        // if mode_changed && self.mode == 0 && mmu.ly < 144 {
         //     self.render_scanline(mmu);
         // }
 

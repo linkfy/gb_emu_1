@@ -23,6 +23,10 @@ pub struct MMU<'a> {
     pub ly: u8, // 0xFF44 LCDC Y-Coordinate
     pub lyc: u8, // 0xFF45 LYC Y-Coordinate Compare
     pub bgp: u8, // 0xFF47 BGP
+    pub obp0: u8, // 0xFF48 OBP0
+    pub obp1: u8, // 0xFF49 OBP1
+    pub wy: u8, // 0xFF4A WY
+    pub wx: u8, // 0xFF4B WY
     pub ie: u8, // 0xFFFF
     rom: &'a ROM,
 }
@@ -50,6 +54,10 @@ impl<'a> MMU<'a> {
             ly: 0x0,
             lyc: 0x0,
             bgp: 0xFC,
+            obp0: 0xFF,
+            obp1: 0xFF,
+            wy: 0x0,
+            wx: 0x0,
             ie: 0x0,
             rom,
         }
@@ -90,6 +98,10 @@ impl<'a> MMU<'a> {
                     0xFF44 => self.ly,
                     0xFF45 => self.lyc,
                     0xFF47 => self.bgp,
+                    0xFF48 => self.obp0,
+                    0xFF49 => self.obp1,
+                    0xFF4A => self.wy,
+                    0xFF4B => self.wx,
                     _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },
@@ -155,6 +167,10 @@ impl<'a> MMU<'a> {
                     0xFF44 => self.ly = 0, // Write LY means Restart counter
                     0xFF45 => self.lyc = value, 
                     0xFF47 => self.bgp = value,
+                    0xFF48 => self.obp0 = value,
+                    0xFF49 => self.obp1 = value,
+                    0xFF4A => self.wy = value,
+                    0xFF4B => self.wx = value,
                     _ => {panic!("SET_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },
