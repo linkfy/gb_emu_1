@@ -5,6 +5,7 @@ use crate::rom::ROM;
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
+    pub oam: [u8; 0xA0],  // 0xFE00 -0xFE9F
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
     pub sb: u8, // 0xFF01
     pub sc: u8, // 0xFF02
@@ -13,9 +14,7 @@ pub struct MMU<'a> {
     pub tma: u8, // 0xFF06
     pub tac: u8, // 0xFF07
     pub iflag: u8, // 0xFF0F
-    pub nr50: u8, // 0xFF24
-    pub nr51: u8, // 0xFF25
-    pub nr52: u8, // 0xFF26
+    pub audio_regs: [u8; 0x30], // 0xF10 .. 0xFF3F
     pub lcdc: u8, // 0xFF40
     pub stat: u8, // 0xFF41
     pub scy: u8, // 0xFF42 SCY
@@ -33,9 +32,10 @@ pub struct MMU<'a> {
 
 impl<'a> MMU<'a> {
     pub fn new(rom: &'a ROM) -> Self {
-        MMU { 
+        let mut mmu = MMU { 
             vram: [0; 0x2000],
             ram: [0; 0x2000],
+            oam: [0; 0xA0],
             hram: [0; 0x7F],
             sb: 0x0,
             sc: 0x0,
@@ -44,9 +44,7 @@ impl<'a> MMU<'a> {
             tma: 0x0,
             tac: 0x0,
             iflag: 0x0,
-            nr50: 0x00,
-            nr51: 0x00,
-            nr52: 0xF1, // Bits 4-6 = 1, bit 7 = 1 (Sound enabled)
+            audio_regs: [0; 0x30],
             lcdc: 0x91,
             stat: 0x00,
             scy: 0x0,
@@ -60,7 +58,10 @@ impl<'a> MMU<'a> {
             wx: 0x0,
             ie: 0x0,
             rom,
-        }
+        }; 
+        // NR52 is in 0xFF26 -> index 0x26 - 0x10 = 0x16
+        mmu.audio_regs[(0x26 - 0x10) as usize] = 0xF1;
+        mmu
     }
 
     pub fn fetch_byte(&self, addr: u16) -> u8 {
@@ -77,9 +78,9 @@ impl<'a> MMU<'a> {
             },
             0xC000 ..=0xDFFF => self.ram[addr as usize - 0xC000], // Internal Ram 8kb
             0xE000 ..=0xFDFF => self.ram[(addr - 0xE000) as usize % 0x2000], // Echo Internal Ram 7.5kb range
-            0xFE00 ..=0xFE9F => {panic!("FETCH_BYTE: OAM not implemented");}, // Sprite Attrib Memory (OAM)
+            0xFE00 ..=0xFE9F => {self.oam[(addr - 0xFE00) as usize]}, // Sprite Attrib Memory (OAM)
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
-            0xFF00 ..=0xFF4B => { // I/O PORTS
+            0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
@@ -88,9 +89,10 @@ impl<'a> MMU<'a> {
                     0xFF06 => self.tma,
                     0xFF07 => self.tac,
                     0xFF0F => self.iflag,
-                    0xFF24 => self.nr50,
-                    0xFF25 => self.nr51,
-                    0xFF26 => self.nr52,
+                    0xFF10 ..= 0xFF3F => {
+                        let idx = (addr - 0xFF10) as usize;
+                        self.audio_regs[idx]
+                    },
                     0xFF40 => self.lcdc,
                     0xFF41 => self.stat,
                     0xFF42 => self.scy,
@@ -102,10 +104,11 @@ impl<'a> MMU<'a> {
                     0xFF49 => self.obp1,
                     0xFF4A => self.wy,
                     0xFF4B => self.wx,
+                    0xFF4C ..=0xFF7F => {0x0}, //Empty but unusuable for I/O
                     _ => {panic!("FETCH_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },
-            0xFF4C ..=0xFF7C => {0x0}, //Empty but unusuable for I/O
+            
             0xFF80 ..=0xFFFE => {self.hram[(addr - 0xFF80) as usize]}, // HRAM
             0xFFFF => {
                 self.ie
@@ -120,7 +123,12 @@ impl<'a> MMU<'a> {
     pub fn set_byte(&mut self, addr: u16, value: u8) {
        match addr {
             0x0000 ..= 0x3FFF => { // ROM BANK 0
-                panic!("SET BYTE: Trying to write to ROM BANK 0");
+                let mbc_type = self.rom.data[0x147];
+                if mbc_type == 0 {
+                    // Ignore..
+                } else {
+                    panic!("SET BYTE: Trying to write to ROM BANK 0 with Card Type {}", mbc_type);
+                }
             },
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
                 panic!("SET BYTE: Trying to write to ROM BANK");
@@ -131,9 +139,9 @@ impl<'a> MMU<'a> {
             },
             0xC000 ..=0xDFFF => self.ram[addr as usize - 0xC000] = value, // Internal Ram 8kb
             0xE000 ..=0xFDFF => self.ram[(addr - 0xE000) as usize % 0x2000] = value, // Echo Internal Ram 7.5kb range
-            0xFE00 ..=0xFE9F =>  {panic!("SET_BYTE: OAM not implemented");},// Sprite Attrib Memory (OAM)
+            0xFE00 ..=0xFE9F =>  {self.oam[(addr - 0xFE00) as usize] = value},// Sprite Attrib Memory (OAM)
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
-            0xFF00 ..=0xFF4B => { // I/O PORTS
+            0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
                     0xFF01 => self.sb = value,
                     0xFF02 => {
@@ -152,9 +160,15 @@ impl<'a> MMU<'a> {
                     0xFF07 => self.tac = value | 0xF8, // Bits 3-7 should be readed as 1
                     0xFF0F => self.iflag = value | 0xE0, // Bits 5-7 should be 1
                     // Only write on bit 7, bits 0-3 read only (bits 6-4 not used always 1):
-                    0xFF24 => self.nr50 = value,
-                    0xFF25 => self.nr51 = value,
-                    0xFF26 => self.nr52 = (value & 0b1000_0000) | 0b0111_0000,
+                    0xFF10 ..= 0xFF3F => {
+                        let idx = (addr - 0xFF10) as usize;
+                        if addr == 0xFF26 {// NR52 
+                            // Only bit 7 is writable, bits 4-6 always readed as 1
+                            self.audio_regs[idx] = (value & 0x80) | 0x70;
+                        } else {
+                            self.audio_regs[idx] = value
+                        }
+                    },
                     0xFF40 => {
                         self.lcdc = value;
                         if (value & 0x80) == 0 {
@@ -171,17 +185,18 @@ impl<'a> MMU<'a> {
                     0xFF49 => self.obp1 = value,
                     0xFF4A => self.wy = value,
                     0xFF4B => self.wx = value,
+                    0xFF4C ..=0xFF7F => {}, //Empty but unusuable for I/O
                     _ => {panic!("SET_BYTE: Not implemented MMU I/O PORTS {:04X}", addr)}
                 }
             },
-            0xFF4C ..=0xFF7C => {}, //Empty but unusuable for I/O
+            
             0xFF80 ..=0xFFFE => { self.hram[(addr - 0xFF80) as usize] = value },
             0xFFFF => {
                 self.ie = value | 0xE0; // Bits 5-7 should be 1
              
             }
             _ => {
-                panic!("SET_BYTE: Not implemented MMU unexpected area");
+                panic!("SET_BYTE: Not implemented MMU unexpected area {:04X}", addr);
             }
         }
     }
