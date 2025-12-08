@@ -38,7 +38,7 @@ impl<'a> MMU<'a> {
             ram: [0; 0x2000],
             oam: [0; 0xA0],
             hram: [0; 0x7F],
-            joypad: 0x0,
+            joypad: 0xCF,
             sb: 0x0,
             sc: 0x0,
             div: 0x0,
@@ -84,7 +84,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
-                    0xFF00 => self.joypad,
+                    0xFF00 => 0xFF,//self.joypad, not implemented
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
                     0xFF04 => (self.div >> 8) as u8,
@@ -174,12 +174,13 @@ impl<'a> MMU<'a> {
                         }
                     },
                     0xFF40 => {
+                        let was_off = (self.lcdc & 0x80) == 0;
                         self.lcdc = value;
                         if (value & 0x80) == 0 {
                             self.ly = 0; // LCD OFF -> restart counter LY
                         }
                     },
-                    0xFF41 =>  self.stat = (self.stat & 0x0F) | (value & 0x78) | 0x80, // Only modify bits 6-3, bit 7 is fixed 1(not used)
+                    0xFF41 =>  self.stat = (self.stat & 0x07) | (value & 0x78) | 0x80, // Only modify bits 6-3, bit 7 is fixed 1(not used)
                     0xFF42 => self.scy = value,
                     0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter

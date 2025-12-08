@@ -5,8 +5,6 @@ use crate::instructions::OPCODES;
 use crate::instructions::OPCODES_CB;
 
 
-
-
 pub struct CPU {
     pub pc: u16,
     pub sp: u16,
@@ -138,12 +136,16 @@ impl<'a> CPU {
         let tcycles = cycles * 4;
         // We increment it without "get_addr/set_addr" because trying to write as a 'program' set it to 0
         mmu.div = mmu.div.wrapping_add(tcycles as u16); 
-        
-        self.timer_counter = self.timer_counter.wrapping_add(tcycles as u16);
 
         // TAC: Timer control
         let tac = self.get_addr(mmu, 0xFF07);
-        if (tac & 0x04) == 0 { return;} // Time disabled
+        if (tac & 0x04) == 0 { 
+            return;
+        } // Time disabled
+
+
+        
+        self.timer_counter = self.timer_counter.wrapping_add(tcycles as u16);
 
         // Freq readed in TAC bits 1-0 in T-Cycles
         // 00: 4096 Hz  -> 1024 T 4194304 (Clock rate) /1024
@@ -158,8 +160,9 @@ impl<'a> CPU {
             _ => panic!("Invalid timer calculation!"),
         };
         
-        if self.timer_counter >= period {
-            self.timer_counter = self.timer_counter % period;
+        //if self.timer_counter >= period {
+        while self.timer_counter >= period {
+            self.timer_counter -= period;
             // The internal timer counter
             let tima = mmu.fetch_byte(0xFF05);
             let next = tima.wrapping_add(1);
@@ -194,6 +197,7 @@ impl<'a> CPU {
         if self.halted {
             let ie = self.get_addr(mmu, 0xFFFF);
             let interrupt_flag = self.get_addr(mmu, 0xFF0F);
+            
             // Interrupt pending? Get out of halt
             if (ie & interrupt_flag & 0x1F) != 0 {
                 self.halted = false;
@@ -315,7 +319,7 @@ ima = {:04X}\t rom = {:04X}
         self.de, mmu.ly,
         self.hl, 0x0,
         self.sp, mmu.ie,
-        0x0, 0x0,
+        self.ime as u8, 0x0,
         0x0, 0x0)
     }
 

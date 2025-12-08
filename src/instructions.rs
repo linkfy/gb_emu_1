@@ -94,11 +94,11 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "LD D, (HL)", bytes: 1, cycles: 2}, // 0x56
     Instruction {name: "LD D, A", bytes: 1, cycles: 1}, // 0x57
     Instruction {name: "LD E, B", bytes: 1, cycles: 1}, // 0x58
-    Instruction {name: "LD E, C", bytes: 0, cycles: 0}, // 0x59
-    Instruction {name: "LD E, D", bytes: 0, cycles: 0}, // 0x5A
-    Instruction {name: "LD E, E", bytes: 0, cycles: 0}, // 0x5B
-    Instruction {name: "LD E, H", bytes: 0, cycles: 0}, // 0x5C
-    Instruction {name: "LD E, L", bytes: 0, cycles: 0}, // 0x5D
+    Instruction {name: "LD E, C", bytes: 1, cycles: 1}, // 0x59
+    Instruction {name: "LD E, D", bytes: 1, cycles: 1}, // 0x5A
+    Instruction {name: "LD E, E", bytes: 1, cycles: 1}, // 0x5B
+    Instruction {name: "LD E, H", bytes: 1, cycles: 1}, // 0x5C
+    Instruction {name: "LD E, L", bytes: 1, cycles: 1}, // 0x5D
     Instruction {name: "LD E, (HL)", bytes: 1, cycles: 2}, // 0x5E
     Instruction {name: "LD E, A", bytes: 1, cycles: 1}, // 0x5F
     Instruction {name: "LD H, B", bytes: 1, cycles: 1}, // 0x60
@@ -296,22 +296,22 @@ pub const OPCODES_CB: [Instruction; 256] = [
     Instruction {name: "RR L", bytes: 2, cycles: 2}, // 0x1D
     Instruction {name: "RR (HL)", bytes: 2, cycles: 4}, // 0x1E
     Instruction {name: "RR A", bytes: 2, cycles: 2}, // 0x1F
-    Instruction {name: "SLA B", bytes: 0, cycles: 0}, // 0x20
-    Instruction {name: "SLA C", bytes: 0, cycles: 0}, // 0x21
-    Instruction {name: "SLA D", bytes: 0, cycles: 0}, // 0x22
-    Instruction {name: "SLA E", bytes: 0, cycles: 0}, // 0x23
-    Instruction {name: "SLA H", bytes: 0, cycles: 0}, // 0x24
-    Instruction {name: "SLA L", bytes: 0, cycles: 0}, // 0x25
-    Instruction {name: "SLA (HL)", bytes: 0, cycles: 0}, // 0x26
-    Instruction {name: "SLA A", bytes: 0, cycles: 0}, // 0x27
-    Instruction {name: "SRA B", bytes: 0, cycles: 0}, // 0x28
-    Instruction {name: "SRA C", bytes: 0, cycles: 0}, // 0x29
-    Instruction {name: "SRA D", bytes: 0, cycles: 0}, // 0x2A
-    Instruction {name: "SRA E", bytes: 0, cycles: 0}, // 0x2B
-    Instruction {name: "SRA H", bytes: 0, cycles: 0}, // 0x2C
-    Instruction {name: "SRA L", bytes: 0, cycles: 0}, // 0x2D
-    Instruction {name: "SRA (HL)", bytes: 0, cycles: 0}, // 0x2E
-    Instruction {name: "SRA A", bytes: 0, cycles: 0}, // 0x2F
+    Instruction {name: "SLA B", bytes: 2, cycles: 2}, // 0x20
+    Instruction {name: "SLA C", bytes: 2, cycles: 2}, // 0x21
+    Instruction {name: "SLA D", bytes: 2, cycles: 2}, // 0x22
+    Instruction {name: "SLA E", bytes: 2, cycles: 2}, // 0x23
+    Instruction {name: "SLA H", bytes: 2, cycles: 2}, // 0x24
+    Instruction {name: "SLA L", bytes: 2, cycles: 2}, // 0x25
+    Instruction {name: "SLA (HL)", bytes: 2, cycles: 4}, // 0x26
+    Instruction {name: "SLA A", bytes: 2, cycles: 2}, // 0x27
+    Instruction {name: "SRA B", bytes: 2, cycles: 2}, // 0x28
+    Instruction {name: "SRA C", bytes: 2, cycles: 2}, // 0x29
+    Instruction {name: "SRA D", bytes: 2, cycles: 2}, // 0x2A
+    Instruction {name: "SRA E", bytes: 2, cycles: 2}, // 0x2B
+    Instruction {name: "SRA H", bytes: 2, cycles: 2}, // 0x2C
+    Instruction {name: "SRA L", bytes: 2, cycles: 2}, // 0x2D
+    Instruction {name: "SRA (HL)", bytes: 2, cycles: 4}, // 0x2E
+    Instruction {name: "SRA A", bytes: 2, cycles: 2}, // 0x2F
     Instruction {name: "SWAP B", bytes: 2, cycles: 2}, // 0x30
     Instruction {name: "SWAP C", bytes: 2, cycles: 2}, // 0x31
     Instruction {name: "SWAP D", bytes: 2, cycles: 2}, // 0x32

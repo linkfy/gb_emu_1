@@ -1,12 +1,9 @@
-use std::default;
-
 use crate::memory::MMU;
 
 pub struct PPU {
     mode: u8,
     dot: u16,
     pub framebuffer: [[u8; 160]; 144], // Index color 0..3
-
 }
 
 impl PPU {
@@ -18,15 +15,33 @@ impl PPU {
         }
     }
 
+    // Recalculate STAT register from actual mode and LY/LYC
+    // Return (old_coincidence, new_coincidence)
+    fn recompute_stat(&self, mmu: &mut MMU) -> (bool, bool) {
+        // Update stat before return
+            let prev_stat = mmu.stat;
+            // Bit 2 from Stat before update
+            let old_coincidence = (prev_stat & 0b0000_0100) != 0;
+            let coincidence = mmu.ly == mmu.lyc;
+            let stat_high = prev_stat & 0b0111_1000; // Bits 3-6 maintained by cpu
+            let stat_low = (self.mode & 0b0000_0011) | if coincidence { 0b0000_0100} else {0};
+            mmu.stat = stat_high | stat_low | 0b1000_0000; // Bit 7 always 1
+
+            (old_coincidence, coincidence)
+    }
 
     pub fn step(&mut self, mmu: &mut MMU, mcycles: u16) {
         // LCD is off? PPU Frozen
         if (mmu.lcdc & 0x80) == 0 {
+            //println!("LCD is off");
             self.dot = 0;
-            self.mode = 0; // HBLANK
+            self.mode = 0; // OAM - Initial mode when LCD ON
             mmu.ly = 0;
+            let _ = self.recompute_stat(mmu);
+
             return;
         }
+
         let dots = (mcycles as u16) * 4;
         self.dot += dots;
 
@@ -63,44 +78,32 @@ impl PPU {
             };
         }
 
-        // Update STAT (ff41): mode + coincidence
-        let prev_stat = mmu.stat;
-        
-        // Get old bit 2: LYC == LY
-        let old_coincidence = (prev_stat & 0b0000_0100) != 0;
-        let coincidence = mmu.ly as u8 == mmu.lyc;
-        // Bits 3-6 always from CPU
-        let stat_high = prev_stat & 0b0111_1000;
-        let stat_low = (self.mode & 0b0000_0011) | // Bits 0-1 mode
-            if coincidence {0b0000_0100} else {0}; // Bit 2 - Coincidenve
-        
-        // Write Stat and LY to memory
-        // We can not do this directly: it resets ly called from memory bus: mmu.set_byte(0xFF44, mmu.ly as u8);
-        //mmu.set_byte(0xFF41, stat);
-        // Instead we used mmu.ly to avoid bus reset
-        // Bit 7 always is 1
-        mmu.stat = stat_high | stat_low | 0b1000_0000;
-        
+        // Update STAT (ff41): mode + coincidence        
+        let (old_coincidence, coincidence) = self.recompute_stat(mmu);
 
         /////////////////////////
         // Generate interrupts //
         /////////////////////////
-        
+        let mode_changed = old_mode != self.mode; // 0-1-2-3 Mode has changed?
+
         // VBlank Interrupt: we are at line 144 and dot is 0
-        if mmu.ly == 144 && self.dot == 0 {
+        //if mmu.ly == 144 && self.dot == 0 {
+        if mode_changed && self.mode == 1 {
             // IF: 7,6,5    4       3     2    1   0
             //     ---    joypad Serial Timer LCD VBlank
             let if_reg = mmu.fetch_byte(0xFF0F); // Interrupt Flag
-            mmu.set_byte(0xFF0F, if_reg | 0b0000_0001); // Set bit 1: VBlank Flag
+            //mmu.set_byte(0xFF0F, if_reg | 0b0000_0001); // Set bit 1: VBlank Flag
+            mmu.iflag =if_reg | 0b0000_0001;
         }
         let stat = mmu.stat;
-
+        
+        
         let stat_int_mode_0 = (stat & 0b0000_1000) != 0; // Hblank mode
         let stat_int_mode_1 = (stat & 0b0001_0000) != 0; // VBlank mode
         let stat_int_mode_2 = (stat & 0b0010_0000) != 0; // OAM Mode
         let stat_int_lyc = (stat & 0b0100_0000) != 0; // LYC=LY interrupt enable
 
-        let mode_changed = old_mode != self.mode; // 0-1-2-3 Mode has changed?
+        
         let coincidence_changed = old_coincidence != coincidence; // LYC == LY has changed?
 
         let mut request_stat_interrupt = false;
@@ -136,7 +139,8 @@ impl PPU {
 
         if request_stat_interrupt {
             let if_reg = mmu.fetch_byte(0xFF0F);
-            mmu.set_byte(0xFF0F, if_reg | 0b0000_0010); // bit 1 = LCD STAT
+            //mmu.set_byte(0xFF0F, if_reg | 0b0000_0010); // bit 1 = LCD STAT
+            mmu.iflag = if_reg | 0b0000_0010;
         }
 
         // Render
@@ -163,6 +167,7 @@ impl PPU {
             for x in 0..160 {
                 self.framebuffer[ly as usize][x] = 0;
             }
+            return;
         }
 
         // Select BG tile map
@@ -231,7 +236,5 @@ impl PPU {
         println!("--------------");
     }
 
-
-   
 
 }
