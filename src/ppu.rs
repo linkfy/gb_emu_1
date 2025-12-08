@@ -20,10 +20,17 @@ impl PPU {
 
 
     pub fn step(&mut self, mmu: &mut MMU, mcycles: u16) {
+        // LCD is off? PPU Frozen
+        if (mmu.lcdc & 0x80) == 0 {
+            self.dot = 0;
+            self.mode = 0; // HBLANK
+            mmu.ly = 0;
+            return;
+        }
         let dots = (mcycles as u16) * 4;
         self.dot += dots;
 
-        if self.dot > 456 {
+        if self.dot >= 456 {
             self.dot -= 456;
             mmu.ly = mmu.ly.wrapping_add(1);
             if mmu.ly >= 154 {
@@ -50,34 +57,30 @@ impl PPU {
         } else {    
             self.mode = match self.dot {
                 0..=79 => 2, // OAM
-                80..=252 => 3, // Draw Pixels
-                253..456 => 0, // HBlank
+                80..=251 => 3, // Draw Pixels
+                252..=455 => 0, // HBlank
                 _ => self.mode,
             };
         }
 
         // Update STAT (ff41): mode + coincidence
-        let mut stat = mmu.fetch_byte(0xFF41);
+        let prev_stat = mmu.stat;
         
         // Get old bit 2: LYC == LY
-        let old_coincidence = (stat & 0b0000_0100) != 0;
-        // Bit 0-1 Cleaning and Set to mode
-        stat &= !0b0000_0011; 
-        stat |= self.mode & 0b0000_0011; 
+        let old_coincidence = (prev_stat & 0b0000_0100) != 0;
+        let coincidence = mmu.ly as u8 == mmu.lyc;
+        // Bits 3-6 always from CPU
+        let stat_high = prev_stat & 0b0111_1000;
+        let stat_low = (self.mode & 0b0000_0011) | // Bits 0-1 mode
+            if coincidence {0b0000_0100} else {0}; // Bit 2 - Coincidenve
         
-        // Check LY == LYC
-        let lyc = mmu.fetch_byte(0xFF45);
-        let coincidence = mmu.ly as u8 == lyc;
-        // Set new LY == LYC in bit 2
-        if coincidence {
-            stat |= 0b0000_0100; // Bit 2 = 1
-        } else {
-            stat &= !0b0000_0100; // Bit 2 = 0
-        }
         // Write Stat and LY to memory
-        mmu.set_byte(0xFF41, stat);
         // We can not do this directly: it resets ly called from memory bus: mmu.set_byte(0xFF44, mmu.ly as u8);
+        //mmu.set_byte(0xFF41, stat);
         // Instead we used mmu.ly to avoid bus reset
+        // Bit 7 always is 1
+        mmu.stat = stat_high | stat_low | 0b1000_0000;
+        
 
         /////////////////////////
         // Generate interrupts //
@@ -90,6 +93,7 @@ impl PPU {
             let if_reg = mmu.fetch_byte(0xFF0F); // Interrupt Flag
             mmu.set_byte(0xFF0F, if_reg | 0b0000_0001); // Set bit 1: VBlank Flag
         }
+        let stat = mmu.stat;
 
         let stat_int_mode_0 = (stat & 0b0000_1000) != 0; // Hblank mode
         let stat_int_mode_1 = (stat & 0b0001_0000) != 0; // VBlank mode
@@ -136,13 +140,96 @@ impl PPU {
         }
 
         // Render
-        // if mode_changed && self.mode == 0 && mmu.ly < 144 {
-        //     self.render_scanline(mmu);
-        // }
+        if mode_changed && self.mode == 0 && mmu.ly < 144 {
+             self.render_scanline(mmu);
+             //self.dump_buffer();
+        }
 
 
     }
 
+    // TODO: Currently only show Background
+    fn render_scanline(&mut self, mmu: &MMU) {
+        // Is LCD off? do not draw
+        if (mmu.lcdc & 0x80) == 0 {
+            return;
+        }
+        let ly = mmu.ly;
+        if ly >= 144 {
+            return; // Only visible lines
+        }
+        // BG deactivated? Fill line with color 0
+        if(mmu.lcdc & 0x01) == 0 {
+            for x in 0..160 {
+                self.framebuffer[ly as usize][x] = 0;
+            }
+        }
+
+        // Select BG tile map
+        let bg_tilemap_base: u16 = if(mmu.lcdc & 0x08) == 0 {
+            0x9800
+        } else {
+            0x9C00
+        };
+
+        // Scroll 
+        let scx = mmu.scx as u16;
+        let scy = mmu.scy as u16;
+        // Coord Y
+        let bg_y = (ly as u16).wrapping_add(scy) & 0xFF; //0-255 
+        for screen_x in 0..160u16 {
+            let bg_x = screen_x.wrapping_add(scx) & 0xFF; // 0-255
+
+            // Tiles are 8x8
+            let tile_x = bg_x / 8;
+            let tile_y = bg_y / 8;
+
+            let tilemap_addr = bg_tilemap_base + tile_y * 32 + tile_x;
+            let tile_index = mmu.fetch_byte(tilemap_addr);
+            let tile_addr = if(mmu.lcdc & 0x10) != 0 {
+                0x8000 + (tile_index as u16) * 16
+            } else {
+                let tile_index_signed = tile_index as i8 as i32;
+                let addr = 0x9000i32 + tile_index_signed * 16;
+                addr as u16
+            };
+
+            // Line inside tile 0..7
+            let line_in_tile = (bg_y % 8) * 2;
+            let low = mmu.fetch_byte(tile_addr + line_in_tile);
+            let high: u8 = mmu.fetch_byte(tile_addr + line_in_tile + 1);
+
+            // Bit inside byte (7..0)
+            let bit = 7 - (bg_x % 8);
+            let lo = (low >> bit) & 1;
+            let hi = (high >> bit) & 1;
+            let color_id = (hi<<1) | lo; // 0..3
+            // Apply palette BGP (2 bits per color);
+            let shade = (mmu.bgp >> (color_id * 2)) & 0b11;
+            self.framebuffer[ly as usize][screen_x as usize] = shade;
+
+            
+        }
+    }
+
+    fn dump_buffer(&self) {
+        println!("------FRAMEBFFER-----");
+        for y in 0..144usize {
+            for x in 0..160usize {
+                let shade = self.framebuffer[y][x];
+
+                let ch = match shade {
+                    0 => ' ', // White
+                    1 => '.',
+                    2 => '*',
+                    _=> '#', // Black
+                };
+                print!("{ch}");
+            }
+            println!();
+        }
+        println!("--------------");
+    }
 
 
    

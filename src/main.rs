@@ -5,6 +5,7 @@ mod rom;
 mod instructions;
 mod ppu;
 
+use core::num;
 use std::io::{self, Read};
 use std::path::{Path};
 
@@ -12,27 +13,20 @@ use cpu::CPU;
 use memory::MMU;
 use rom::ROM;
 use ppu::PPU;
+use minifb::{Key, Window, WindowOptions};
 
-
-fn print_vram_ascii(mmu:&MMU) {
-    for y in 0..18 { // 32 tiles x row
-        for x in 0..20 {
-            let tile = mmu.vram[0x1800 + y * 32 + x];
-            let c = match tile {
-                0x00 => ' ',
-                0xFF => '#',
-                0x80..=0xCF => '.',
-                _=> '*',
-            };
-            print!("{}", c);
-        }
-        println!();
-
-    }
-}
 
 fn main() -> Result<(), Box<dyn std::error::Error>>{
     const KB_32: usize = 32 * 1024;
+    const WIDTH: usize = 160;
+    const HEIGHT: usize = 144;
+
+    const TILE_SIZE: usize = 8;
+    const TILE_COLS: usize = 16;
+    const TILE_ROWS: usize = 24;
+    const TILE_WIN_WIDTH: usize = TILE_COLS * TILE_SIZE; // 128
+    const TILE_WIN_HEIGHT: usize = TILE_ROWS * TILE_SIZE; // 192
+
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/01-special.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/03-op sp,hl.gb");
@@ -45,19 +39,146 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/10-bit ops.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/11-op a,(hl).gb");
     
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/lcdon_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/lcdon_write_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/vblank_stat_intr-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/stat_lyc_onoff.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/stat_irq_blocking-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_1_2_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_oam_ok_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode0_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode0_timing_sprites-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode3_timing-GS.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
+
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
     
-    
-    while true {
 
-        let cycles = cpu.step(&mut mmu, true);
-        ppu.step(&mut mmu, cycles);
+    let mut window = Window::new(
+        "Test - ESC to exit",
+        WIDTH,
+        HEIGHT,
+        WindowOptions::default(),
+    )
+    .unwrap_or_else(|e| {
+        panic!("{}", e);
+    });
+
+    let mut tile_window = Window::new(
+        "Test - ESC to exit",
+        TILE_WIN_WIDTH,
+        TILE_WIN_HEIGHT,
+        WindowOptions::default(),
+    )
+    .unwrap_or_else(|e| {
+        panic!("{}", e);
+    });
+    
+    let mut screen_buffer: Vec<u32> = vec![0; WIDTH * HEIGHT];
+    let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];
+    
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let mut frame_cycles: u32 = 0;
+        while frame_cycles < 70_000 {
+            let cycles = cpu.step(&mut mmu, false);
+            ppu.step(&mut mmu, cycles);
+            frame_cycles += cycles as u32 * 4;    
+        }
+        blit_ppu_to_screen(&ppu, &mut screen_buffer, WIDTH, HEIGHT);
+        window
+            .update_with_buffer(&screen_buffer, WIDTH, HEIGHT)
+            .unwrap();
+        blit_tiles_from_vram(&mmu, &mut tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT);
+        tile_window
+            .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
+            .unwrap();
         
     };
     Ok(())
+
+}
+
+fn blit_ppu_to_screen(ppu: &PPU, buffer: &mut [u32], width: usize, height: usize) {
+    fn shade_to_color(shade: u8) -> u32 {
+        match shade {
+            0 => 0xFFFFFFFF, // White
+            1 => 0xFFAAAAAA, // Grey-light
+            2 => 0xFF555555, // Grey-black
+            _ => 0xFF000000, // Black
+        }
+    }
+
+    for y in 0..height {
+        for x in 0..width {
+            let shade = ppu.framebuffer[y][x];
+            let color = shade_to_color(shade);
+            let idx = y * width + x;
+            buffer[idx] = color;
+        }
+    }
+
+}
+
+
+fn blit_tiles_from_vram(mmu: &MMU, buffer: &mut [u32], width: usize, height: usize) {
+    fn shade_to_color(shade: u8) -> u32 {
+        match shade {
+            0 => 0xFFFFFFFF, // White
+            1 => 0xFFAAAAAA, // Grey-light
+            2 => 0xFF555555, // Grey-black
+            _ => 0xFF000000, // Black
+        }
+    }
+
+    // Clear buffer
+    for px in buffer.iter_mut() {
+        *px = shade_to_color(0);
+    }
+
+    const TILE_SIZE: usize = 8;
+    const TILE_COLS: usize = 16;
+    const BYTES_PER_TILE: usize = 16;
+
+    let vram = mmu.get_vram();
+
+    // In 8KB are 8192 / 16 = 512 tiles, but normally 384 used
+    let max_tiles = vram.len() / BYTES_PER_TILE;
+    let num_tiles = max_tiles.min((width / TILE_SIZE) * (height/TILE_SIZE));
+
+    for tile_index in 0..num_tiles {
+        let tile_x = tile_index % TILE_COLS;
+        let tile_y = tile_index / TILE_COLS;
+
+        let base_screen_x = tile_x * TILE_SIZE;
+        let base_screen_y = tile_y * TILE_SIZE;
+
+        let tile_addr = tile_index * BYTES_PER_TILE;
+
+        for row in 0..8 {
+            let lo = vram[tile_addr + row * 2];
+            let hi = vram[tile_addr + row * 2 + 1];
+
+            for col in 0..8 {
+                let bit = 7 - col;
+                let lo_bit = (lo >> bit) & 1;
+                let hi_bit = (hi >> bit) & 1;
+                let color_id = (hi_bit << 1) | lo_bit; // 0..3
+
+                let x = base_screen_x + col;
+                let y = base_screen_y + row;
+                if x < width && y < height {
+                    let idx = y * width + x;
+                    buffer[idx] = shade_to_color(color_id);
+                }
+            }
+        }
+    }
+
 
 }

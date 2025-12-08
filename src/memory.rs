@@ -7,6 +7,7 @@ pub struct MMU<'a> {
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
     pub oam: [u8; 0xA0],  // 0xFE00 -0xFE9F
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
+    pub joypad: u8, // 0xFF00
     pub sb: u8, // 0xFF01
     pub sc: u8, // 0xFF02
     pub div: u16, // 0xFF04
@@ -37,6 +38,7 @@ impl<'a> MMU<'a> {
             ram: [0; 0x2000],
             oam: [0; 0xA0],
             hram: [0; 0x7F],
+            joypad: 0x0,
             sb: 0x0,
             sc: 0x0,
             div: 0x0,
@@ -46,7 +48,7 @@ impl<'a> MMU<'a> {
             iflag: 0x0,
             audio_regs: [0; 0x30],
             lcdc: 0x91,
-            stat: 0x00,
+            stat: 0x80,
             scy: 0x0,
             scx: 0x0,
             ly: 0x0,
@@ -82,6 +84,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
+                    0xFF00 => self.joypad,
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
                     0xFF04 => (self.div >> 8) as u8,
@@ -131,7 +134,7 @@ impl<'a> MMU<'a> {
                 }
             },
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
-                panic!("SET BYTE: Trying to write to ROM BANK");
+                ////panic!("SET BYTE: Trying to write to ROM BANK");
             },
             0x8000 ..=0x9FFF => self.vram[addr as usize - 0x8000] = value, // Video RAM
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
@@ -143,6 +146,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
+                    0xFF00 => self.joypad = value,
                     0xFF01 => self.sb = value,
                     0xFF02 => {
                         self.sc = value;
@@ -175,11 +179,21 @@ impl<'a> MMU<'a> {
                             self.ly = 0; // LCD OFF -> restart counter LY
                         }
                     },
-                    0xFF41 => self.stat = (self.stat & 0x0F) | (value & 0x78) | 0x80, // Only modify bits 6-3, bit 7 is fixed 1(not used)
+                    0xFF41 =>  self.stat = (self.stat & 0x0F) | (value & 0x78) | 0x80, // Only modify bits 6-3, bit 7 is fixed 1(not used)
                     0xFF42 => self.scy = value,
                     0xFF43 => self.scx = value,
                     0xFF44 => self.ly = 0, // Write LY means Restart counter
                     0xFF45 => self.lyc = value, 
+                    0xFF46 => {
+                        // For example: C0 means: start at C000
+                        let source_start = (value as u16) << 8;
+                        // Then copy from 00 to 9F: example C000 to C09F
+                        for offset in 0..=0x9F {
+                            let src_addr = source_start + offset;
+                            let byte_to_copy = self.fetch_byte(src_addr);
+                            self.set_byte(0xFE00 + offset as u16, byte_to_copy);
+                        }
+                    }
                     0xFF47 => self.bgp = value,
                     0xFF48 => self.obp0 = value,
                     0xFF49 => self.obp1 = value,
@@ -200,4 +214,8 @@ impl<'a> MMU<'a> {
             }
         }
     }
+
+    pub fn get_vram(&self) -> &[u8; 0x2000] {
+        &self.vram
+    } 
 }
