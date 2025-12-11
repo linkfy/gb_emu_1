@@ -53,14 +53,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode3_timing-GS.gb");
     //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
 
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
     
+    let mut tile_window = Window::new(
+        "Test - ESC to exit",
+        TILE_WIN_WIDTH,
+        TILE_WIN_HEIGHT,
+        WindowOptions::default(),
+    )
+    .unwrap_or_else(|e| {
+        panic!("{}", e);
+    });
 
     let mut window = Window::new(
         "Test - ESC to exit",
@@ -72,22 +81,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         panic!("{}", e);
     });
 
-    let mut tile_window = Window::new(
-        "Test - ESC to exit",
-        TILE_WIN_WIDTH,
-        TILE_WIN_HEIGHT,
-        WindowOptions::default(),
-    )
-    .unwrap_or_else(|e| {
-        panic!("{}", e);
-    });
+    
     
     let mut screen_buffer: Vec<u32> = vec![0; WIDTH * HEIGHT];
     let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];
-    
+    window.set_target_fps(60);
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let mut frame_cycles: u32 = 0;
-        while frame_cycles < 70_000 {
+        while frame_cycles < 70_224 {
             let cycles = cpu.step(&mut mmu, false);
             ppu.step(&mut mmu, cycles);
             frame_cycles += cycles as u32 * 4;    
