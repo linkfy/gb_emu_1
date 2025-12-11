@@ -215,6 +215,93 @@ impl PPU {
 
             
         }
+        self.render_sprites_line(mmu);
+    }
+
+    fn render_sprites_line(&mut self, mmu: &MMU) {
+        if(mmu.lcdc & 0b0000_0010) == 0 { // Bit 1 = obj enable
+            return; // Sprites disabled
+        }
+        let ly = mmu.ly as i16;
+        if ly < 0 || ly >= 144 {
+            return;
+        }
+        // Total = 40 entries
+        let obj_height = if (mmu.lcdc & 0b0000_0100) == 0 {8} else {16};  // bit 2 = obj size
+
+        // Hwardware limit 10 sprites per line
+        let mut sprites_on_line = 0;
+
+        for i in 0..40 {  
+            let base = 0xFE00 + i * 4;
+            let y = mmu.fetch_byte(base) as i16 - 16;
+            let x = mmu.fetch_byte(base + 1) as i16 - 8;
+            let mut tile_index = mmu.fetch_byte(base + 2);
+            let attr = mmu.fetch_byte(base + 3);
+            // Is line LY touching sprite?
+            if ly < y || ly >= y + obj_height {
+                continue;
+            }
+            sprites_on_line += 1;
+            if sprites_on_line > 10 {
+                break;
+            }
+
+            // Calculate line inside sprite
+            let mut line_in_sprite = ly - y; // 0..obj_height -1 
+            let yflip = (attr & 0b0100_0000) != 0;
+            if yflip {
+                line_in_sprite = (obj_height -1) - line_in_sprite;
+            }
+
+            // If sprite is 8x16 index ignore bit 0,
+            // use bottom tile for lines 8..15
+            if obj_height == 16 {
+                tile_index &= 0xFE;
+                if line_in_sprite >= 8 {
+                    tile_index += 1;
+                    line_in_sprite -=8;
+                }
+            }
+            // Base addres of tile in VRAM 0x8000 for OBJ
+            let tile_addr = 0x8000u16 + (tile_index as u16) * 16;
+            let line_addr = tile_addr + (line_in_sprite as u16) * 2;
+
+            let low = mmu.fetch_byte(line_addr);
+            let high = mmu.fetch_byte(line_addr + 1);
+
+            // X flip (bit 5)
+            let xflip = (attr & 0b0010_0000) != 0;
+
+            // Select palette
+            let palette = if(attr & 0b0001_0000) == 0 {
+                mmu.obp0
+            } else {
+                mmu.obp1
+            };
+
+            for px in 0..8 {
+                let screen_x = x + px;
+                if screen_x < 0 || screen_x >= 160 {
+                    continue;
+                }
+
+                let bit_index = if xflip {px} else {7 - px};
+                let lo = (low >> bit_index) & 1;
+                let hi = (high >> bit_index) & 1;
+                let color_id = (hi << 1) | lo;
+                // Transparent
+                if color_id == 0 {
+                    continue;
+                }
+                // Apply palette of OBJ (2 bits per color)
+                let shade = (palette >> (color_id * 2)) & 0b11;
+                //TODO priority OBJ vs BG (bit 7 of attr)
+                self.framebuffer[ly as usize][screen_x as usize] = shade;
+            }
+
+        }
+
     }
 
     fn dump_buffer(&self) {

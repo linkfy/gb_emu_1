@@ -53,8 +53,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode3_timing-GS.gb");
     //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
 
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
