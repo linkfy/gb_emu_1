@@ -8,16 +8,21 @@ mod input;
 
 use std::io::{self, Read};
 use std::path::{Path};
+use std::time::{Duration, Instant};
 
 use cpu::CPU;
 use memory::MMU;
 use rom::ROM;
 use ppu::PPU;
-use minifb::{Key, Window, WindowOptions};
+use minifb::{Key, Window, WindowOptions, Scale};
 use input::{JoypadState, Button};
 
 
 fn main() -> Result<(), Box<dyn std::error::Error>>{
+
+    const GB_FPS: f64 = 59.7275;
+    let frame_time = Duration::from_nanos((1_000_000_000.0 / GB_FPS) as u64); // ~16.742 ms
+    
     const KB_32: usize = 32 * 1024;
     const WIDTH: usize = 160;
     const HEIGHT: usize = 144;
@@ -78,7 +83,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         "Test - ESC to exit",
         WIDTH,
         HEIGHT,
-        WindowOptions::default(),
+        WindowOptions {
+            scale: Scale::X4,
+            scale_mode: minifb::ScaleMode::Stretch,
+            ..WindowOptions::default()
+        },
     )
     .unwrap_or_else(|e| {
         panic!("{}", e);
@@ -88,9 +97,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     
     let mut screen_buffer: Vec<u32> = vec![0; WIDTH * HEIGHT];
     let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];
-    window.set_target_fps(60);
-    while window.is_open() && !window.is_key_down(Key::Escape) {
 
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let frame_start = Instant::now();
 
         joypad.set(Button::Right, window.is_key_down(Key::Right));
         joypad.set(Button::Left, window.is_key_down(Key::Left));
@@ -105,7 +114,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
         let mut frame_cycles: u32 = 0;
         while frame_cycles < 70_224 {
-
             let old_low = mmu.joypad & 0x0F;
             let jp = mmu.joypad_read(&joypad);
             let new_low = jp & 0x0F;
@@ -126,6 +134,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         tile_window
             .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
             .unwrap();
+
+        let elapsed = frame_start.elapsed();
+        if elapsed < frame_time {
+            std::thread::sleep(frame_time - elapsed);
+        }
         
         
     };
