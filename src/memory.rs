@@ -1,6 +1,6 @@
 use core::panic;
 
-use crate::rom::ROM;
+use crate::{input::Joystick, rom::ROM};
 
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
@@ -38,7 +38,7 @@ impl<'a> MMU<'a> {
             ram: [0; 0x2000],
             oam: [0; 0xA0],
             hram: [0; 0x7F],
-            joypad: 0xCF,
+            joypad: 0xFF,
             sb: 0x0,
             sc: 0x0,
             div: 0x0,
@@ -84,7 +84,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
-                    0xFF00 => 0xFF,//self.joypad, not implemented
+                    0xFF00 => self.joypad,//self.joypad, not implemented
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
                     0xFF04 => (self.div >> 8) as u8,
@@ -146,7 +146,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
-                    0xFF00 => self.joypad = value,
+                    0xFF00 => self.joypad = (self.joypad & 0b1100_1111) | (value & 0b0011_0000),
                     0xFF01 => self.sb = value,
                     0xFF02 => {
                         self.sc = value;
