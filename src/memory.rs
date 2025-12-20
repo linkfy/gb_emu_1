@@ -1,6 +1,6 @@
 use core::panic;
 
-use crate::{input::Joystick, rom::ROM};
+use crate::{input::JoypadState, rom::ROM};
 
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
@@ -66,6 +66,36 @@ impl<'a> MMU<'a> {
         mmu
     }
 
+    pub fn joypad_read(&self, state: &JoypadState) -> u8 {
+        // Bits 7-6 should be readed as 1
+        let mut r = self.joypad | 0b1100_1111;
+        
+        let select_buttons = ( r & 0b0010_0000 ) == 0; // Bit 5: 0 == selected
+        let select_dpad = ( r & 0b0001_0000 ) == 0; // Bit 4: 0 == selected
+        
+        r |= 0b0000_1111; // Nothing clicked by default
+        
+        if select_buttons {
+            if state.start      { r &= !0b0000_1000; }
+            if state.select     { r &= !0b0000_0100; }
+            if state.b          { r &= !0b0000_0010; }
+            if state.a          { r &= !0b0000_0001; }
+        }
+
+        if select_dpad {
+            if state.down       { r &= !0b0000_1000; }
+            if state.up         { r &= !0b0000_0100; }
+            if state.left       { r &= !0b0000_0010; }
+            if state.right      { r &= !0b0000_0001; }
+        }
+
+        r
+    }
+
+    fn joypad_set_mode(&mut self, value: u8) {
+        self.joypad = (self.joypad & 0b1100_1111) | (value & 0b0011_0000);
+    }
+
     pub fn fetch_byte(&self, addr: u16) -> u8 {
         match addr {
              0x0000 ..= 0x3FFF => { // ROM BANK 0
@@ -84,7 +114,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {0x0}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
-                    0xFF00 => self.joypad,//self.joypad, not implemented
+                    0xFF00 => self.joypad,
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
                     0xFF04 => (self.div >> 8) as u8,
@@ -146,7 +176,7 @@ impl<'a> MMU<'a> {
             0xFEA0 ..=0xFEFF => {}, //Empty but unusuable for I/O
             0xFF00 ..=0xFF7F => { // I/O PORTS
                 match addr {
-                    0xFF00 => self.joypad = (self.joypad & 0b1100_1111) | (value & 0b0011_0000),
+                    0xFF00 => self.joypad_set_mode(value),
                     0xFF01 => self.sb = value,
                     0xFF02 => {
                         self.sc = value;

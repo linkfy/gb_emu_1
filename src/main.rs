@@ -6,8 +6,6 @@ mod instructions;
 mod ppu;
 mod input;
 
-use core::num;
-use std::ffi::FromBytesWithNulError;
 use std::io::{self, Read};
 use std::path::{Path};
 
@@ -16,7 +14,7 @@ use memory::MMU;
 use rom::ROM;
 use ppu::PPU;
 use minifb::{Key, Window, WindowOptions};
-use input::{Joystick, Button};
+use input::{JoypadState, Button};
 
 
 fn main() -> Result<(), Box<dyn std::error::Error>>{
@@ -60,7 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
     
-    let mut joystick = Joystick::new();
+    let mut joypad = JoypadState::default();
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
@@ -94,26 +92,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     while window.is_open() && !window.is_key_down(Key::Escape) {
 
 
-        joystick.set_button(Button::Right, window.is_key_down(Key::Right));
-        joystick.set_button(Button::Left, window.is_key_down(Key::Left));
-        joystick.set_button(Button::Up, window.is_key_down(Key::Up));
-        joystick.set_button(Button::Down, window.is_key_down(Key::Down));
+        joypad.set(Button::Right, window.is_key_down(Key::Right));
+        joypad.set(Button::Left, window.is_key_down(Key::Left));
+        joypad.set(Button::Up, window.is_key_down(Key::Up));
+        joypad.set(Button::Down, window.is_key_down(Key::Down));
 
-        joystick.set_button(Button::A, window.is_key_down(Key::A));
-        joystick.set_button(Button::B, window.is_key_down(Key::B));
-        joystick.set_button(Button::Start, window.is_key_down(Key::Enter));
-        joystick.set_button(Button::Select, window.is_key_down(Key::RightShift));
+        joypad.set(Button::A, window.is_key_down(Key::A));
+        joypad.set(Button::B, window.is_key_down(Key::B));
+        joypad.set(Button::Start, window.is_key_down(Key::Enter));
+        joypad.set(Button::Select, window.is_key_down(Key::RightShift));
 
 
         let mut frame_cycles: u32 = 0;
         while frame_cycles < 70_224 {
-            joystick.set_selected_from_memory(mmu.joypad);
 
             let old_low = mmu.joypad & 0x0F;
-            let jp = joystick.read();
+            let jp = mmu.joypad_read(&joypad);
             let new_low = jp & 0x0F;
+            // Keep bits 5-4, update bits 3-2-1-0
             mmu.joypad = (mmu.joypad & 0b0011_0000) | new_low;
-              
+             
             if (old_low & !new_low) != 0 {mmu.iflag |= 0x10;}
 
             let cycles = cpu.step(&mut mmu, false);
