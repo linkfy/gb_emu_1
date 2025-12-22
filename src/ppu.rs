@@ -146,13 +146,15 @@ impl PPU {
         // Render
         if mode_changed && self.mode == 0 && mmu.ly < 144 {
              self.render_scanline(mmu);
+             self.render_window_line(mmu);
+             self.render_sprites_line(mmu);
              //self.dump_buffer();
         }
 
 
     }
 
-    // TODO: Currently only show Background
+    
     fn render_scanline(&mut self, mmu: &MMU) {
         // Is LCD off? do not draw
         if (mmu.lcdc & 0x80) == 0 {
@@ -215,8 +217,87 @@ impl PPU {
 
             
         }
-        self.render_sprites_line(mmu);
     }
+
+    fn render_window_line(&mut self, mmu: &MMU) {
+        // LCD Off: no draw
+        if(mmu.lcdc & 0x80) == 0{
+            return;
+        }
+
+        let ly = mmu.ly;
+        if ly >= 144 {
+            return;
+        }
+
+        if (mmu.lcdc & 0x20) == 0 {
+            return;
+        }
+
+        // In DMG: if BG/WIN is disabled (bit 0) widnows is disabled too
+        if (mmu.lcdc & 0x01) == 0 {
+            return;
+        }
+
+        let wx = mmu.wx as i16;
+        let wy: i16 = mmu.wy as i16;
+        let ly_i = ly;
+
+        if ly_i < wy as u8 {
+            return;
+        }
+
+        let win_left = wx - 7;
+
+        // Tilemap selection: bit 6
+        let win_tilemap_base: u16 = if (mmu.lcdc & 0x40) == 0 {
+            0x9800
+        } else {
+            0x9C00
+        };
+
+        let win_y = (ly_i - wy as u8) as u16;
+
+        for screen_x in 0..160i16 {
+            if screen_x < win_left {
+                continue;
+            }
+
+            // x coord inside window
+            let win_x = (screen_x - win_left) as u16;
+
+            let tile_x = win_x / 8; // 0..31
+            let tile_y = win_y / 8; // 0..31
+            let tilemap_addr = win_tilemap_base + tile_y * 32 + tile_x;
+
+            let tile_index = mmu.fetch_byte(tilemap_addr);
+
+            let tile_addr = if(mmu.lcdc & 0x10) != 0 {
+                0x8000 + (tile_index as u16) * 16
+            } else {
+                let tile_index_signed = tile_index as i8 as i32;
+                let addr = 0x9000i32 + tile_index_signed * 16;
+                addr as u16
+            };
+
+            // Line inside tile 0..7
+            let line_in_tile = (win_y % 8) * 2;
+            let low = mmu.fetch_byte(tile_addr + line_in_tile);
+            let high: u8 = mmu.fetch_byte(tile_addr + line_in_tile + 1);
+
+            // Bit inside byte (7..0)
+            let bit = 7 - (win_x % 8);
+            let lo = (low >> bit) & 1;
+            let hi = (high >> bit) & 1;
+            let color_id = (hi<<1) | lo; // 0..3
+            // Apply palette BGP (2 bits per color);
+            let shade = (mmu.bgp >> (color_id * 2)) & 0b11;
+            self.framebuffer[ly as usize][screen_x as usize] = shade;
+
+        }
+
+    }
+
 
     fn render_sprites_line(&mut self, mmu: &MMU) {
         if(mmu.lcdc & 0b0000_0010) == 0 { // Bit 1 = obj enable
