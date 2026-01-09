@@ -2,6 +2,32 @@ use core::panic;
 
 use crate::{input::JoypadState, rom::ROM};
 
+#[derive(Clone, Copy, Debug)]
+struct Mbc1State {
+    ram_enable: bool,
+    rom_bank_low5: u8, // 1..31 (0 rectified to 1)
+    bank_high2: u8,
+    mode: u8, // 0 = ROM banking, 1 = RAM banking
+}
+
+impl Default for Mbc1State {
+    fn default() -> Self {
+        Self {
+            ram_enable: false,
+            rom_bank_low5: 1,
+            bank_high2: 0,
+            mode: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Mbc {
+    None,
+    Mbc1(Mbc1State),
+    // Later: mbc2, mbc3..
+}
+
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
@@ -28,6 +54,7 @@ pub struct MMU<'a> {
     pub wy: u8, // 0xFF4A WY
     pub wx: u8, // 0xFF4B WY
     pub ie: u8, // 0xFFFF
+    pub mbc: Mbc,
     rom: &'a ROM,
 }
 
@@ -59,8 +86,18 @@ impl<'a> MMU<'a> {
             wy: 0x0,
             wx: 0x0,
             ie: 0x0,
+            mbc: Mbc::None,
             rom,
         }; 
+        let cart_type = rom.data[0x0147];
+        mmu.mbc = match cart_type {
+            0x0 => Mbc::None,
+            // TODO: Set different Mbc based on number
+            0x1 | 0x2 | 0x3 => Mbc::Mbc1(Mbc1State::default()),
+            _ => {
+                panic!("Cartdridge type not supported yet: {:#04X}", cart_type);
+            }
+        };
         // NR52 is in 0xFF26 -> index 0x26 - 0x10 = 0x16
         mmu.audio_regs[(0x26 - 0x10) as usize] = 0xF1;
         mmu
@@ -156,12 +193,26 @@ impl<'a> MMU<'a> {
     pub fn set_byte(&mut self, addr: u16, value: u8) {
        match addr {
             0x0000 ..= 0x3FFF => { // ROM BANK 0
-                let mbc_type = self.rom.data[0x147];
-                if mbc_type == 0 {
-                    // Ignore..
-                } else {
-                    panic!("SET BYTE: Trying to write to ROM BANK 0 with Card Type {}", mbc_type);
+                // MBC0
+                match self.mbc {
+                    Mbc::None => { // MBC0
+                        // Ignore
+                    },
+                    Mbc::Mbc1(ref mut state) => {
+                         match addr {
+                            0x0000..=0x1FFF => { // MBC1 RAM Enable
+                                    state.ram_enable = (value & 0x0F) == 0x0A;
+                            },
+                            _ => {},
+                        }
+
+                    },
+                    // _=> {
+                    //     let cart_type = self.rom.data[0x0147];
+                    //     panic!("SET BYTE: Unsuported cart type {:#04X} for write {:04X}", cart_type, addr);
+                    // }
                 }
+                
             },
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
                 ////panic!("SET BYTE: Trying to write to ROM BANK");

@@ -61,8 +61,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
+    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
     
+
+
     let mut joypad = JoypadState::default();
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
