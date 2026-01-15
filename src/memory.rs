@@ -31,6 +31,7 @@ enum Mbc {
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
+    pub sram: [u8; 0x2000], // 8KB Sram
     pub oam: [u8; 0xA0],  // 0xFE00 -0xFE9F
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
     pub joypad: u8, // 0xFF00
@@ -63,6 +64,7 @@ impl<'a> MMU<'a> {
         let mut mmu = MMU { 
             vram: [0; 0x2000],
             ram: [0; 0x2000],
+            sram: [0; 0x2000],
             oam: [0; 0xA0],
             hram: [0; 0x7F],
             joypad: 0xFF,
@@ -154,10 +156,12 @@ impl<'a> MMU<'a> {
                     0xFF00 => self.joypad,
                     0xFF01 => self.sb,
                     0xFF02 => self.sc,
+                    0xFF03 => 0xFF, // Ignore, default value
                     0xFF04 => (self.div >> 8) as u8,
                     0xFF05 => self.tima,
                     0xFF06 => self.tma,
                     0xFF07 => self.tac,
+                    0xFF08 ..= 0xFF0E => 0xFF, // Ignore, default value
                     0xFF0F => self.iflag,
                     0xFF10 ..= 0xFF3F => {
                         let idx = (addr - 0xFF10) as usize;
@@ -190,36 +194,61 @@ impl<'a> MMU<'a> {
         
     }
 
+    fn mbc_write(&mut self, addr: u16, value: u8) {
+         // MBC0
+        match self.mbc {
+            Mbc::None => { // MBC0
+                // Ignore
+            },
+            Mbc::Mbc1(ref mut state) => {
+                    match addr {
+                    0x0000..=0x1FFF => { // MBC1 RAM Enable
+                            state.ram_enable = (value & 0x0F) == 0x0A;
+                    },
+                    0x2000..=0x3FFF => { // Bank low 5 bits
+                        state.rom_bank_low5 = value & 0b0001_1111;
+                        if state.rom_bank_low5 == 0 {
+                            state.rom_bank_low5 = 1;
+                        }
+                    },
+                    0x4000..=0x5FFF => { // 2 Bit register bank high
+                        state.bank_high2 = value & 0b0000_0011;
+                    },
+                    0x6000..=0x7FFF => { // Banking Mode (1 bit)
+                        state.mode = value & 0b1;
+                    },
+                    0xA000 ..= 0xBFFF => {
+                        let ram_exists = self.rom.data[0x0149] != 0;
+                        if ram_exists && state.ram_enable { 
+                            let mem_pos = (addr - 0xA000) as usize;
+                            self.sram[mem_pos] = value;
+                        }
+                    },
+                    _ => {
+                       panic!("MBC_WRITE: Mbc1 unmapped write area");
+                    },
+                }
+
+            },
+            _=> {
+                let cart_type = self.rom.data[0x0147];
+                panic!("MBC_WRITE: Unsuported cart type {:#04X} for write {:04X}", cart_type, addr);
+            }
+        }
+    }
+
     pub fn set_byte(&mut self, addr: u16, value: u8) {
        match addr {
-            0x0000 ..= 0x3FFF => { // ROM BANK 0
-                // MBC0
-                match self.mbc {
-                    Mbc::None => { // MBC0
-                        // Ignore
-                    },
-                    Mbc::Mbc1(ref mut state) => {
-                         match addr {
-                            0x0000..=0x1FFF => { // MBC1 RAM Enable
-                                    state.ram_enable = (value & 0x0F) == 0x0A;
-                            },
-                            _ => {},
-                        }
-
-                    },
-                    // _=> {
-                    //     let cart_type = self.rom.data[0x0147];
-                    //     panic!("SET BYTE: Unsuported cart type {:#04X} for write {:04X}", cart_type, addr);
-                    // }
-                }
-                
+            0x0000 ..= 0x3FFF => { // MBC Control Registers (Write-Only)
+               self.mbc_write(addr, value);
             },
-            0x4000 ..= 0x7FFF => { // Switchable ROM BANK
-                ////panic!("SET BYTE: Trying to write to ROM BANK");
+            0x4000 ..= 0x7FFF => { // MBC Control Registers (Write-Only)
+               self.mbc_write(addr, value);
             },
             0x8000 ..=0x9FFF => self.vram[addr as usize - 0x8000] = value, // Video RAM
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
-                panic!("SET_BYTE: Not implemented switchable ram bank");
+                self.mbc_write(addr, value); 
+                //panic!("SET_BYTE: Not implemented switchable ram bank");
             },
             0xC000 ..=0xDFFF => self.ram[addr as usize - 0xC000] = value, // Internal Ram 8kb
             0xE000 ..=0xFDFF => self.ram[(addr - 0xE000) as usize % 0x2000] = value, // Echo Internal Ram 7.5kb range
@@ -236,6 +265,7 @@ impl<'a> MMU<'a> {
                             self.sc &= 0x7F; // Clean bit 7 (Transfer complete)
                         }
                     },
+                    0xFF03 => {}, // Ignore, unusuable
                     0xFF04 => {
                         // Writing DIV set it to 0
                         self.div = 0
@@ -243,6 +273,7 @@ impl<'a> MMU<'a> {
                     0xFF05 => { self.tima = value },
                     0xFF06 => { self.tma = value },
                     0xFF07 => self.tac = value | 0xF8, // Bits 3-7 should be readed as 1
+                    0xFF08 ..= 0xFF0E => {}, // Ignore, unusuable
                     0xFF0F => self.iflag = value | 0xE0, // Bits 5-7 should be 1
                     // Only write on bit 7, bits 0-3 read only (bits 6-4 not used always 1):
                     0xFF10 ..= 0xFF3F => {
@@ -255,7 +286,6 @@ impl<'a> MMU<'a> {
                         }
                     },
                     0xFF40 => {
-                        let was_off = (self.lcdc & 0x80) == 0;
                         self.lcdc = value;
                         if (value & 0x80) == 0 {
                             self.ly = 0; // LCD OFF -> restart counter LY
