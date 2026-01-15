@@ -1,4 +1,5 @@
 use core::panic;
+use std::os::macos::raw::stat;
 
 use crate::{input::JoypadState, rom::ROM};
 
@@ -31,7 +32,7 @@ enum Mbc {
 pub struct MMU<'a> {
     pub vram: [u8; 0x2000], // 8KB [8000-9FFF]
     pub ram: [u8; 0x2000], // 8KB [C000-DFFF]
-    pub sram: [u8; 0x2000], // 8KB Sram
+    pub sram: [u8; 0x20000], // 128KB Sram (Max)
     pub oam: [u8; 0xA0],  // 0xFE00 -0xFE9F
     pub hram: [u8; 0x7F], // 0xFF80–0xFFFE
     pub joypad: u8, // 0xFF00
@@ -64,7 +65,7 @@ impl<'a> MMU<'a> {
         let mut mmu = MMU { 
             vram: [0; 0x2000],
             ram: [0; 0x2000],
-            sram: [0; 0x2000],
+            sram: [0; 0x20000], // Max 128kb
             oam: [0; 0xA0],
             hram: [0; 0x7F],
             joypad: 0xFF,
@@ -135,6 +136,7 @@ impl<'a> MMU<'a> {
         self.joypad = (self.joypad & 0b1100_1111) | (value & 0b0011_0000);
     }
 
+
     pub fn fetch_byte(&self, addr: u16) -> u8 {
         match addr {
              0x0000 ..= 0x3FFF => { // ROM BANK 0
@@ -148,15 +150,17 @@ impl<'a> MMU<'a> {
                     Mbc::Mbc1(state) => {
                         //self.mbc_read(value);
                         //panic!("Not implemented ROM READ BANK MBC1");
-                        if state.mode == 0 { // Rom banking mode
-                            // low5 is used for bank selection 0..127
+                        if state.mode == 0 { // Rom banking mode: extends ROM bank number with
+                                             // bank_high2 
                             let mut bank = state.rom_bank_low5 | (state.bank_high2 << 5);
                             if bank == 0 { bank = 1};
                             let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
                             self.rom.data[rom_index]
-                        } else { // Ram banking mode
-                                 // high2 is used for RAM selection instead
-                            panic!("FETCH_BYTE: Fetch RAM from bank mbc1 not implemented");
+                        } else { // Rom banking uses only low 5 bits
+                            let mut bank = state.rom_bank_low5;
+                            if bank == 0 { bank = 1};
+                            let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
+                            self.rom.data[rom_index]
                         }
 
                     },
@@ -164,8 +168,25 @@ impl<'a> MMU<'a> {
             },
             0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
-                panic!("FETCH_BYTE: Not implemented switchable ram bank");
-            },
+                //panic!("FETCH_BYTE: Not implemented switchable ram bank");
+                match self.mbc {
+                    Mbc::None => {
+                        return self.rom.data[addr as usize] // By default get rom data at the moment 
+                    },
+                    Mbc::Mbc1(state) => {
+                        if state.mode == 0 { // Ram bank fixed to 0
+                            let addr_in_window: usize = (addr - 0xA000) as usize;
+                            self.sram[addr_in_window]
+                        } else { // Select ram bank
+                            let addr_in_window: usize = (addr - 0xA000) as usize;
+                            let ram_bank: usize = (state.bank_high2 & 0b11) as usize; // (0..3)
+                            let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
+                            self.sram[sram_index]
+                        
+                        }
+                    },
+                }
+            }
             0xC000 ..=0xDFFF => self.ram[addr as usize - 0xC000], // Internal Ram 8kb
             0xE000 ..=0xFDFF => self.ram[(addr - 0xE000) as usize % 0x2000], // Echo Internal Ram 7.5kb range
             0xFE00 ..=0xFE9F => {self.oam[(addr - 0xFE00) as usize]}, // Sprite Attrib Memory (OAM)
