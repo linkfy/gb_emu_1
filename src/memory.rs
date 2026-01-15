@@ -141,7 +141,26 @@ impl<'a> MMU<'a> {
                 self.rom.data[addr as usize]
             },
             0x4000 ..= 0x7FFF => { // Switchable ROM BANK
-                self.rom.data[addr as usize] // By default get rom data at the moment // TODO 
+                match self.mbc {
+                    Mbc::None => {
+                        self.rom.data[addr as usize] // By default get rom data at the moment // TODO 
+                    },
+                    Mbc::Mbc1(state) => {
+                        //self.mbc_read(value);
+                        //panic!("Not implemented ROM READ BANK MBC1");
+                        if state.mode == 0 { // Rom banking mode
+                            // low5 is used for bank selection 0..127
+                            let mut bank = state.rom_bank_low5 | (state.bank_high2 << 5);
+                            if bank == 0 { bank = 1};
+                            let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
+                            self.rom.data[rom_index]
+                        } else { // Ram banking mode
+                                 // high2 is used for RAM selection instead
+                            panic!("FETCH_BYTE: Fetch RAM from bank mbc1 not implemented");
+                        }
+
+                    },
+                }
             },
             0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
