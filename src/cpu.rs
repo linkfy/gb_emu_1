@@ -132,7 +132,7 @@ impl<'a> CPU {
         (self.af & 0b0100_0000) != 0
     }
 
-    fn update_timer(&mut self, mmu: &mut MMU<'a>, cycles: u16) {
+    fn update_timer(&mut self, mmu: &mut MMU<'a>, cycles: i16) {
         let tcycles = cycles * 4;
         // We increment it without "get_addr/set_addr" because trying to write as a 'program' set it to 0
         mmu.div = mmu.div.wrapping_add(tcycles as u16); 
@@ -229,7 +229,7 @@ impl<'a> CPU {
             cycles = self.handle_opcode(mmu, opcode, true, debug);
 
         }
-        self.update_timer(mmu, cycles);
+        self.update_timer(mmu, cycles as i16);
 
         if self.ime {
             let ie = self.get_addr(mmu, 0xFFFF); // Interrupt enabled indicator
@@ -291,8 +291,6 @@ impl<'a> CPU {
         
         self.execute_opcode(mmu, opcode);
             
-        
-
         return instr.cycles
 
         
@@ -574,6 +572,8 @@ ima = {:04X}\t rom = {:04X}
                 if !self.get_flag_z() {
                     // Use i16 to avoid overflow in sum
                     self.pc = ((self.pc as i16) + (val as i16)) as u16;
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0x21 => {   //LD HL, d16
@@ -648,6 +648,8 @@ ima = {:04X}\t rom = {:04X}
                 let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_z() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0x29 => { // ADD HL, HL
@@ -705,7 +707,9 @@ ima = {:04X}\t rom = {:04X}
                 let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_c() == false {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
-                } 
+                } else {
+                    self.update_timer(mmu, -1);
+                }
             }
             0x31 => { // LD SP, d16
                 let val = self.fetch_word(mmu); // Get 2 inmediate data
@@ -753,7 +757,10 @@ ima = {:04X}\t rom = {:04X}
                 let offset: i8 = self.fetch_byte(mmu) as i8;
                 if self.get_flag_c() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
+                } else {
+                    self.update_timer(mmu, -1);
                 }
+
             },
             0x39 => { // ADD HL, SP
                 let hl = self.hl;
@@ -1785,7 +1792,10 @@ ima = {:04X}\t rom = {:04X}
                 if !z {
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
+                } else {
+                    self.update_timer(mmu, -3);
                 }
+
             },
             0xC1 => { // POP BC
                 self.bc = self.pop_word_stack(mmu);
@@ -1794,6 +1804,8 @@ ima = {:04X}\t rom = {:04X}
                 let addr: u16 = self.fetch_word(mmu);
                 if !self.get_flag_z() {
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0xC3 => { // JP a16
@@ -1806,6 +1818,8 @@ ima = {:04X}\t rom = {:04X}
                     let ret_addr = self.pc;
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xC5 => { // PUSH BC
@@ -1835,6 +1849,8 @@ ima = {:04X}\t rom = {:04X}
                 if z {
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xC9 => { // RET
@@ -1846,6 +1862,8 @@ ima = {:04X}\t rom = {:04X}
                 let addr: u16 = self.fetch_word(mmu);
                 if self.get_flag_z() {
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0xCB => {
@@ -1858,6 +1876,8 @@ ima = {:04X}\t rom = {:04X}
                     // Push PC+2 (return address) and jump to a16
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xCD => { // CALL a16
@@ -1888,6 +1908,8 @@ ima = {:04X}\t rom = {:04X}
                 if !carry {
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xD1 => { // POP DE
@@ -1897,6 +1919,8 @@ ima = {:04X}\t rom = {:04X}
                 let addr: u16 = self.fetch_word(mmu);
                 if !self.get_flag_c() {
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0xD4 => { // CALL NC, a16
@@ -1906,6 +1930,8 @@ ima = {:04X}\t rom = {:04X}
                     // Push PC+2 (return address) and jump to a16
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xD5 => { // PUSH DE
@@ -1933,6 +1959,8 @@ ima = {:04X}\t rom = {:04X}
                 if c {
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
+                }else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xD9 => { // RETI
@@ -1946,6 +1974,8 @@ ima = {:04X}\t rom = {:04X}
                 let addr: u16 = self.fetch_word(mmu);
                 if self.get_flag_c() {
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -1);
                 }
             },
             0xDC => { // CALL C, a16
@@ -1955,6 +1985,8 @@ ima = {:04X}\t rom = {:04X}
                     // Push PC+2 (return address) and jump to a16
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
+                } else {
+                    self.update_timer(mmu, -3);
                 }
             },
             0xDE => { // SBC a, d8
@@ -2137,6 +2169,10 @@ ima = {:04X}\t rom = {:04X}
 
     fn execute_opcode_cb(&mut self, mmu: &mut MMU<'a>) {
         let opcode = self.fetch_byte(mmu);
+        let table = &OPCODES_CB;
+        let instr = &table[opcode as usize];
+
+        self.update_timer(mmu, instr.cycles as i16 - 2); // Delete the 2 Steps took again by 0xCB
         match opcode {
             0x00 => { // RLC B 
                 let value = self.get_b();
@@ -3828,7 +3864,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_a(value);
             },
 
-
+            
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             
         }
