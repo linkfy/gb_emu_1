@@ -1,5 +1,4 @@
 use core::panic;
-use std::os::macos::raw::stat;
 
 use crate::{input::JoypadState, rom::ROM};
 
@@ -154,6 +153,8 @@ impl<'a> MMU<'a> {
                                              // bank_high2 
                             let mut bank = state.rom_bank_low5 | (state.bank_high2 << 5);
                             if bank == 0 { bank = 1};
+                            //TODO:         bank % total_banks => avoid some games to crash
+                            // Total banks is inside self.rom.data[0x148]
                             let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
                             self.rom.data[rom_index]
                         } else { // Rom banking uses only low 5 bits

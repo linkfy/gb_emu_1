@@ -60,10 +60,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
 
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     
 
 
@@ -96,12 +97,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     .unwrap_or_else(|e| {
         panic!("{}", e);
     });
-
-    
     
     let mut screen_buffer: Vec<u32> = vec![0; WIDTH * HEIGHT];
-    let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];
-
+    let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];    
     while window.is_open() && !window.is_key_down(Key::Escape) {
         let frame_start = Instant::now();
 
@@ -115,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         joypad.set(Button::Start, window.is_key_down(Key::Enter));
         joypad.set(Button::Select, window.is_key_down(Key::RightShift));
 
-
+        
         let mut frame_cycles: u32 = 0;
         while frame_cycles < 70_224 {
             let old_low = mmu.joypad & 0x0F;
@@ -139,11 +137,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
             .unwrap();
 
-        let elapsed = frame_start.elapsed();
-        if elapsed < frame_time {
-            std::thread::sleep(frame_time - elapsed);
-        }
-        
+        let mut elapsed = frame_start.elapsed();
+        while elapsed < frame_time {
+           //std::thread::sleep(frame_time - elapsed);
+           elapsed = frame_start.elapsed();
+        } 
         
     };
     Ok(())
