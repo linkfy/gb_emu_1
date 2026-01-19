@@ -63,10 +63,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
+    let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
+    
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
-    let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
-
     
 
 
@@ -135,9 +135,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             .update_with_buffer(&screen_buffer, WIDTH, HEIGHT)
             .unwrap();
         blit_tiles_from_vram(&mmu, &mut tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT);
-        tile_window
-            .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
-            .unwrap();
+        // tile_window
+        //     .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
+        //     .unwrap();
 
         let mut elapsed = frame_start.elapsed();
         while elapsed < frame_time {
