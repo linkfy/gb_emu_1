@@ -233,48 +233,7 @@ impl<'a> CPU {
         (hi << 8) | lo
     }
 
-    pub fn step(&mut self, mmu: &mut MMU<'a>, debug: bool) -> u16 {
-        if self.ei_pending {
-            self.ime = true;
-            self.ei_pending = false;
-        }
-        if self.halted {
-            let ie = self.get_addr(mmu, 0xFFFF);
-            let interrupt_flag = self.get_addr(mmu, 0xFF0F);
-            
-            // Interrupt pending? Get out of halt
-            if (ie & interrupt_flag & 0x1F) != 0 {
-                self.halted = false;
-            } else {
-                self.update_timer(mmu, 1);
-                if debug {println!("halted step!");}
-                return 1;
-            }
-        }
-        // decode instruction
-        if(debug) {
-
-            self.show_registers(mmu);
-        }
-        let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
-        let opcode = self.fetch_byte(mmu);
-
-        // Handle operation
-        let mut cycles = 0; 
-        if opcode != 0xCB {
-            if debug {
-                println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
-            }
-            cycles = self.handle_opcode(mmu, opcode, false, debug);
-        } else {
-            if debug {
-                println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
-            }
-            cycles = self.handle_opcode(mmu, opcode, true, debug);
-
-        }
-        self.update_timer(mmu, cycles as i16);
-
+    pub fn serve_interrupts_if_any(&mut self, mmu: &mut MMU<'a>) {
         if self.ime {
             let ie = self.get_addr(mmu, 0xFFFF); // Interrupt enabled indicator
             let mut interrupt_flag = self.get_addr(mmu, 0xFF0F); // Interrupt Status
@@ -304,6 +263,52 @@ impl<'a> CPU {
                 self.pc = addr;
             }
         }
+    }
+
+    pub fn step(&mut self, mmu: &mut MMU<'a>, debug: bool) -> u16 {
+        if self.ei_pending {
+            self.ime = true;
+            self.ei_pending = false;
+        }
+        if self.halted {
+            let ie = self.get_addr(mmu, 0xFFFF);
+            let interrupt_flag = self.get_addr(mmu, 0xFF0F);
+            
+            // Interrupt pending? Get out of halt
+            if (ie & interrupt_flag & 0x1F) != 0 {
+                self.halted = false;
+                self.serve_interrupts_if_any(mmu);
+            } else {
+                self.update_timer(mmu, 1);
+                if debug {println!("halted step!");} 
+                return 1;
+            }
+        }
+        // decode instruction
+        if(debug) {
+
+            self.show_registers(mmu);
+        }
+        let pc_before_fetch = self.pc; // fetch_advances pc, so maintain current here
+        let opcode = self.fetch_byte(mmu);
+
+        // Handle operation
+        let mut cycles = 0; 
+        if opcode != 0xCB {
+            if debug {
+                println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
+            }
+            cycles = self.handle_opcode(mmu, opcode, false, debug);
+        } else {
+            if debug {
+                println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
+            }
+            cycles = self.handle_opcode(mmu, opcode, true, debug);
+
+        }
+        self.update_timer(mmu, cycles as i16);
+
+        self.serve_interrupts_if_any(mmu);
         
 
         if debug {

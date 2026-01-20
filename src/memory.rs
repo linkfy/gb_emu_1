@@ -192,6 +192,9 @@ impl<'a> MMU<'a> {
                         return self.rom.data[addr as usize] // By default get rom data at the moment 
                     },
                     Mbc::Mbc1(state) => {
+                        if state.ram_enable == false {
+                            return 0xFF
+                        }
                         if state.mode == 0 { // Ram bank fixed to 0
                             let addr_in_window: usize = (addr - 0xA000) as usize;
                             self.sram[addr_in_window]
