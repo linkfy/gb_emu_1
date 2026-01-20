@@ -135,6 +135,24 @@ impl<'a> MMU<'a> {
         self.joypad = (self.joypad & 0b1100_1111) | (value & 0b0011_0000);
     }
 
+    fn rom_total_banks(&self) -> u16 {
+        match self.rom.data[0x148] {
+            0x00 => 2,
+            0x01 => 4,
+            0x02 => 8,
+            0x03 => 16,
+            0x04 => 32,
+            0x05 => 64,
+            0x06 => 128,
+            0x07 => 256,
+            0x08 => 512,
+            0x52 => 72,
+            0x53 => 80,
+            0x54 => 96,
+            _=> unreachable!(),
+        }
+    }
+
 
     pub fn fetch_byte(&self, addr: u16) -> u8 {
         match addr {
@@ -153,9 +171,8 @@ impl<'a> MMU<'a> {
                                              // bank_high2 
                             let mut bank = state.rom_bank_low5 | (state.bank_high2 << 5);
                             if bank == 0 { bank = 1};
-                            //TODO:         bank % total_banks => avoid some games to crash
-                            // Total banks is inside self.rom.data[0x148]
-                            let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
+                            let total_banks = self.rom_total_banks();
+                            let rom_index = ((bank as u16 % total_banks)as usize * 0x4000) as usize + (addr as usize- 0x4000);
                             self.rom.data[rom_index]
                         } else { // Rom banking uses only low 5 bits
                             let mut bank = state.rom_bank_low5;

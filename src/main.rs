@@ -64,8 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
     let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
     
 
@@ -76,15 +76,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
     
-    let mut tile_window = Window::new(
-        "Test - ESC to exit",
-        TILE_WIN_WIDTH,
-        TILE_WIN_HEIGHT,
-        WindowOptions::default(),
-    )
-    .unwrap_or_else(|e| {
-        panic!("{}", e);
-    });
+    // let mut tile_window = Window::new(
+    //     "Test - ESC to exit",
+    //     TILE_WIN_WIDTH,
+    //     TILE_WIN_HEIGHT,
+    //     WindowOptions::default(),
+    // )
+    // .unwrap_or_else(|e| {
+    //     panic!("{}", e);
+    // });
 
     let mut window = Window::new(
         "Test - ESC to exit",
@@ -121,8 +121,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             let old_low = mmu.joypad & 0x0F;
             let jp = mmu.joypad_read(&joypad);
             let new_low = jp & 0x0F;
-            // Keep bits 5-4, update bits 3-2-1-0
-            mmu.joypad = (mmu.joypad & 0b0011_0000) | new_low;
+            // force bits 7-6 to 1, Keep bits 5-4, update bits 3-2-1-0
+            mmu.joypad = 0b1100_0000 | (mmu.joypad & 0b0011_0000) | new_low;
              
             if (old_low & !new_low) != 0 {mmu.iflag |= 0x10;}
 
