@@ -16,10 +16,7 @@ pub struct CPU {
     pub ei_pending: bool,
     pub timer_counter: u16,
     pub halted: bool,
-    pub halt_bug: bool, 
-    // Timer (TIMA) edge-based implementation
-    pub timer_reload_pending: bool,
-    pub timer_reload_delay: u8,
+    pub halt_bug: bool,
 }
 
 macro_rules! make_reg_accessors {
@@ -64,8 +61,6 @@ impl<'a> CPU {
             timer_counter: 0x0,
             halted: false,
             halt_bug: false,
-            timer_reload_pending: false,
-            timer_reload_delay: 0,
         }
     }
 
@@ -136,96 +131,56 @@ impl<'a> CPU {
     fn get_flag_n(&self) -> bool {
         (self.af & 0b0100_0000) != 0
     }
-
-    fn timer_enabled(&self, mmu: &mut MMU<'a>) -> bool {
-        let tac = self.get_addr(mmu, 0xFF07);
-        (tac & 0x04) != 0
-    }
-
-    fn timer_div_bit_mask(&self,  mmu: &mut MMU<'a>) -> u16 {
-        let tac = self.get_addr(mmu, 0xFF07);
-        match tac & 0x03 {
-            // DIV is a 16-bit internal counter incremented every t-cycle
-            // TIMA increments on falling edge of the selected DIV bit
-            0x0 => 1 << 9, // 4096 Hz
-            0x1 => 1 << 3, // 262144 Hz
-            0x2 => 1 << 5, // 65536 Hz
-            0x3 => 1 << 7, // 16384 Hz
-            _=> unreachable!(),
-        }
-    }
-
-    fn start_timer_reload(&mut self) {
-        // TIMA overflows to 0x00, then after 4-Tcycles it reloads from TMA and requests IRQ
-        self.timer_reload_pending = true;
-        self.timer_reload_delay = 4;
-    }
-
-    fn tick_timer_reload(&mut self, mmu: &mut MMU<'a>) {
-        if !self.timer_reload_pending {
-            return;
-        }
-
-        if self.timer_reload_delay > 0 {
-            self.timer_reload_delay -=1;
-        }
-
-        if self.timer_reload_delay == 0 {
-            self.timer_reload_pending = false;
-
-            let tma = self.get_addr(mmu, 0xFF06);
-            self.set_addr(mmu, 0xFF05, tma); // TIMA = TMA value
-
-            // set interrupt flag bit timer 0x04
-            let interrupt_flag = self.get_addr(mmu, 0xFF0F) | 0x04;
-            self.set_addr(mmu, 0xFF0F, interrupt_flag);
-        }
-    }
-
-    fn timer_input(&self, mmu: &mut MMU<'a>) -> bool {
-        self.timer_enabled(mmu) && (mmu.div & self.timer_div_bit_mask(mmu)) != 0
-    }
-
-    fn increment_tima_on_edge(&mut self, mmu: &mut MMU<'a>) {
-
-        if self.timer_reload_pending {
-            return;
-        }
-        
-        let tima = self.get_addr(mmu, 0xFF05);
-        let next = tima.wrapping_add(1);
-        self.set_addr(mmu, 0xFF05, next);
-        if next == 0x00 {
-            // Overflow detected. TIMA becomes 0x0 immediately and reload happens after 4 T-cycles
-            self.start_timer_reload();
-        }
-    }
-
-    fn step_timer_one_tcycle(&mut self, mmu: &mut MMU<'a>) {
-        // Capture current input before DIV increments
-        let old_input = self.timer_input(mmu);
-        // Div internal counter increments every T-cycle
-        mmu.div = mmu.div.wrapping_add(1);
-        // Input after div increment
-        let new_input = self.timer_input(mmu);
-        // Falling edge triggers TIMA increment
-        if old_input && !new_input {
-            self.increment_tima_on_edge(mmu);
-        }
-        // Advance any pending reload delay
-        self.tick_timer_reload(mmu);
-    }
+    
 
     fn update_timer(&mut self, mmu: &mut MMU<'a>, cycles: i16) {
-        let tcycles = (cycles as i32) * 4;
-        if tcycles <= 0 {
-            return;
-        }
+        let tcycles = cycles * 4;
+        // We increment it without "get_addr/set_addr" because trying to write as a 'program' set it to 0
+        mmu.div = mmu.div.wrapping_add(tcycles as u16); 
 
-        for _ in 0..(tcycles as u32) {
-            self.step_timer_one_tcycle(mmu);
+        // TAC: Timer control
+        let tac = self.get_addr(mmu, 0xFF07);
+        if (tac & 0x04) == 0 { 
+            return;
+        } // Time disabled
+        
+        self.timer_counter = self.timer_counter.wrapping_add(tcycles as u16);
+
+        // Freq readed in TAC bits 1-0 in T-Cycles
+        // 00: 4096 Hz  -> 1024 T 4194304 (Clock rate) /1024
+        // 01: 262144 Hz->   16 T
+        // 10: 65536 Hz ->   64 T
+        // 11: 16384 Hz ->  256 T
+        let period = match tac & 0x03 {
+            0x00 => 1024,
+            0x01 => 16,
+            0x02 => 64,
+            0x03 => 256,
+            _ => panic!("Invalid timer calculation!"),
+        };
+        
+        //if self.timer_counter >= period {
+        while self.timer_counter >= period {
+            self.timer_counter -= period;
+            // The internal timer counter
+            let tima = mmu.fetch_byte(0xFF05);
+            let next = tima.wrapping_add(1);
+            if next == 0x00 {
+                // Overflow!
+                // Get time Modulo value
+                let tma = self.get_addr(mmu, 0xFF06);
+                // Set time modulo value to internal timer
+                self.set_addr(mmu, 0xFF05, tma);
+                // set interrupt flag bit timer 0x04
+                let interrupt_flag = self.get_addr(mmu, 0xFF0F) | 0x04;
+                self.set_addr(mmu, 0xFF0F, interrupt_flag);
+            } else {
+                self.set_addr(mmu, 0xFF05, next);
+            }
+
         }
     }
+
 
     pub fn fetch_word(&mut self, mmu: &mut MMU<'a>) -> u16 {
         let lo = self.fetch_byte(mmu) as u16;
