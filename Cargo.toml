@@ -6,3 +6,11 @@ edition = "2024"
 [dependencies]
 hex = "0.4.3"
 minifb = "0.28"
+
+[profile.release]
+opt-level = "z" # Optimize for size ("s" is an alternative to test)
+lto = true      # Enable Link Time Optimization
+codegen-units = 1 # Reduce parallel code generation units to increase optimization opportunities
+panic = "abort" # Abort on panic to remove unwinding code
+strip = true    # Automatically strip symbols from the binary
+

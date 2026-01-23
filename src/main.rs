@@ -143,12 +143,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         //     .update_with_buffer(&tiles_buffer, TILE_WIN_WIDTH, TILE_WIN_HEIGHT)
         //     .unwrap();
 
-        let mut elapsed = frame_start.elapsed();
+        let elapsed = frame_start.elapsed();
         if !window.is_key_down(Key::Space) {
 
-            while elapsed < frame_time {
-               //std::thread::sleep(frame_time - elapsed);
-               elapsed = frame_start.elapsed();
+            if elapsed < frame_time {
+               std::thread::sleep(frame_time - elapsed);
+               //elapsed = frame_start.elapsed();
             } 
         }
         
