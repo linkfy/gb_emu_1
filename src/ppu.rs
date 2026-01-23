@@ -318,20 +318,46 @@ impl PPU {
         // Hwardware limit 10 sprites per line
         let mut sprites_on_line = 0;
 
+        let mut line_sprites: Vec<(i16, u16)> = Vec::new(); // (x, oam_index)
+        
+        // Selection priority:
+        // Order sprites based on X bigger to X Minor
+        // Minor X should be rendered the last to appear upfront
+        // If same X, Bigger OAM position first
         for i in 0..40 {  
+            let base = 0xFE00 + i * 4;
+            let y = mmu.fetch_byte(base) as i16 - 16;
+            let x = mmu.fetch_byte(base + 1) as i16 - 8;
+            // Is line LY touching sprite?
+            if ly < y || ly >= y + obj_height {
+                continue;
+            }
+            line_sprites.push((x, i));
+            if line_sprites.len() >= 10 {
+                break; // Only 10 sprites per line OAM
+            }
+
+        }
+
+        line_sprites.sort_by(|(xa, ia),(xb,ib)| {
+            // Bigger X goes first, if tie (same), OAM bigger first
+            // xb.cmp(xa) Order descendent (Bigger X first)
+            // xb > xa greater? then put xb before xa
+            xb.cmp(xa).then_with(|| ib.cmp(ia)) // Then if xa >= xb, order by ib > ia, greater OAM first
+        });
+
+        // Render line:
+        for (_x, i) in line_sprites {
             let base = 0xFE00 + i * 4;
             let y = mmu.fetch_byte(base) as i16 - 16;
             let x = mmu.fetch_byte(base + 1) as i16 - 8;
             let mut tile_index = mmu.fetch_byte(base + 2);
             let attr = mmu.fetch_byte(base + 3);
-            // Is line LY touching sprite?
-            if ly < y || ly >= y + obj_height {
-                continue;
-            }
-            sprites_on_line += 1;
-            if sprites_on_line > 10 {
-                break;
-            }
+
+            // sprites_on_line += 1;
+            // if sprites_on_line > 10 {
+            //     break;
+            // }
 
             // Calculate line inside sprite
             let mut line_in_sprite = ly - y; // 0..obj_height -1 
