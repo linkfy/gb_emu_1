@@ -5,6 +5,7 @@ pub struct PPU {
     dot: u16,
     pub framebuffer: [[u8; 160]; 144], // Index color 0..3
     bgwin_color_id_line: [u8; 160], // 0 .. 3 priority OBJ/BG
+    win_line_counter: u8,
 }
 
 impl PPU {
@@ -14,6 +15,7 @@ impl PPU {
             dot: 0,
             framebuffer: [[0; 160]; 144],
             bgwin_color_id_line: [0; 160],
+            win_line_counter: 0,
         }
     }
 
@@ -38,6 +40,7 @@ impl PPU {
             //println!("LCD is off");
             self.dot = 0;
             self.mode = 0; // OAM - Initial mode when LCD ON
+            self.win_line_counter = 0;
             mmu.ly = 0;
             let _ = self.recompute_stat(mmu);
 
@@ -52,6 +55,7 @@ impl PPU {
             mmu.ly = mmu.ly.wrapping_add(1);
             if mmu.ly >= 154 {
                 mmu.ly = 0;
+                self.win_line_counter = 0;
             }
 
         }
@@ -160,6 +164,7 @@ impl PPU {
     fn render_scanline(&mut self, mmu: &MMU) {
         // Is LCD off? do not draw
         if (mmu.lcdc & 0x80) == 0 {
+            self.win_line_counter = 0;
             return;
         }
         let ly = mmu.ly;
@@ -226,6 +231,7 @@ impl PPU {
     fn render_window_line(&mut self, mmu: &MMU) {
         // LCD Off: no draw
         if(mmu.lcdc & 0x80) == 0{
+            self.win_line_counter = 0;
             return;
         }
 
@@ -253,6 +259,9 @@ impl PPU {
 
         let win_left = wx - 7;
 
+        let mut window_drew_any_pixel = false;
+        let win_y = self.win_line_counter as u16;//(ly_i - wy as u8) as u16;
+
         // Tilemap selection: bit 6
         let win_tilemap_base: u16 = if (mmu.lcdc & 0x40) == 0 {
             0x9800
@@ -260,7 +269,6 @@ impl PPU {
             0x9C00
         };
 
-        let win_y = (ly_i - wy as u8) as u16;
 
         for screen_x in 0..160i16 {
             if screen_x < win_left {
@@ -298,7 +306,12 @@ impl PPU {
             let shade = (mmu.bgp >> (color_id * 2)) & 0b11;
             self.bgwin_color_id_line[screen_x as usize] = color_id;
             self.framebuffer[ly as usize][screen_x as usize] = shade;
+            window_drew_any_pixel = true;
 
+        }
+
+        if window_drew_any_pixel {
+            self.win_line_counter = self.win_line_counter.wrapping_add(1);
         }
 
     }
