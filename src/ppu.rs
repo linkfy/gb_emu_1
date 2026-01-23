@@ -4,6 +4,7 @@ pub struct PPU {
     mode: u8,
     dot: u16,
     pub framebuffer: [[u8; 160]; 144], // Index color 0..3
+    bgwin_color_id_line: [u8; 160], // 0 .. 3 priority OBJ/BG
 }
 
 impl PPU {
@@ -12,6 +13,7 @@ impl PPU {
             mode: 2,
             dot: 0,
             framebuffer: [[0; 160]; 144],
+            bgwin_color_id_line: [0; 160],
         }
     }
 
@@ -167,6 +169,7 @@ impl PPU {
         // BG deactivated? Fill line with color 0
         if(mmu.lcdc & 0x01) == 0 {
             for x in 0..160 {
+                self.bgwin_color_id_line[x] = 0;
                 self.framebuffer[ly as usize][x] = 0;
             }
             return;
@@ -213,6 +216,7 @@ impl PPU {
             let color_id = (hi<<1) | lo; // 0..3
             // Apply palette BGP (2 bits per color);
             let shade = (mmu.bgp >> (color_id * 2)) & 0b11;
+            self.bgwin_color_id_line[screen_x as usize] = color_id;
             self.framebuffer[ly as usize][screen_x as usize] = shade;
 
             
@@ -292,6 +296,7 @@ impl PPU {
             let color_id = (hi<<1) | lo; // 0..3
             // Apply palette BGP (2 bits per color);
             let shade = (mmu.bgp >> (color_id * 2)) & 0b11;
+            self.bgwin_color_id_line[screen_x as usize] = color_id;
             self.framebuffer[ly as usize][screen_x as usize] = shade;
 
         }
@@ -363,9 +368,16 @@ impl PPU {
 
             for px in 0..8 {
                 let screen_x = x + px;
+
                 if screen_x < 0 || screen_x >= 160 {
                     continue;
                 }
+                 // Is object behind bg?
+                let obj_behind_bg = (attr & 0b1000_0000) != 0; // Priority bit
+                if obj_behind_bg && self.bgwin_color_id_line[screen_x as usize] != 0 { // 0 = Transparent
+                    continue;
+                }
+            
 
                 let bit_index = if xflip {px} else {7 - px};
                 let lo = (low >> bit_index) & 1;
