@@ -21,7 +21,7 @@ impl PPU {
 
     // Recalculate STAT register from actual mode and LY/LYC
     // Return (old_coincidence, new_coincidence)
-    fn recompute_stat(&self, mmu: &mut MMU) -> (bool, bool) {
+    fn write_stat_from_mode_and_ly(&self, mmu: &mut MMU) -> (bool, bool) {
         // Update stat before return
             let prev_stat = mmu.stat;
             // Bit 2 from Stat before update
@@ -42,7 +42,7 @@ impl PPU {
             self.mode = 0; // OAM - Initial mode when LCD ON
             self.win_line_counter = 0;
             mmu.ly = 0;
-            let _ = self.recompute_stat(mmu);
+            let _ = self.write_stat_from_mode_and_ly(mmu);
 
             return;
         }
@@ -85,7 +85,7 @@ impl PPU {
         }
 
         // Update STAT (ff41): mode + coincidence        
-        let (old_coincidence, coincidence) = self.recompute_stat(mmu);
+        let (old_coincidence, coincidence) = self.write_stat_from_mode_and_ly(mmu);
 
         /////////////////////////
         // Generate interrupts //
@@ -151,7 +151,7 @@ impl PPU {
 
         // Render
         if mode_changed && self.mode == 0 && mmu.ly < 144 {
-             self.render_scanline(mmu);
+             self.render_bg_line(mmu);
              self.render_window_line(mmu);
              self.render_sprites_line(mmu);
              //self.dump_buffer();
@@ -161,7 +161,7 @@ impl PPU {
     }
 
     
-    fn render_scanline(&mut self, mmu: &MMU) {
+    fn render_bg_line(&mut self, mmu: &MMU) {
         // Is LCD off? do not draw
         if (mmu.lcdc & 0x80) == 0 {
             self.win_line_counter = 0;
