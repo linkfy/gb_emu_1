@@ -71,6 +71,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     
     let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
     
 
 

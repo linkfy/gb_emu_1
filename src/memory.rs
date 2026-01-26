@@ -1,4 +1,5 @@
 use core::panic;
+use std::os::macos::raw::stat;
 
 use crate::{input::JoypadState, rom::ROM};
 
@@ -8,6 +9,21 @@ struct Mbc1State {
     rom_bank_low5: u8, // 1..31 (0 rectified to 1)
     bank_high2: u8,
     mode: u8, // 0 = ROM banking, 1 = RAM banking
+}
+#[derive(Clone, Copy, Debug)]
+struct Mbc3State {
+
+    ram_enable: bool,
+    rom_bank: u8,
+    ram_or_rtc_sel: u8, // 0..0x7 => RAM BANK | 0x8..0xC => RTC Register 
+    
+    // RTC clock: TODO
+    latch_prev: u8, // Detect latch 0->1 on 0x6000..=0x7FFF
+    //rtc_regs: [u8; 5], //08-0C => secs, mins, hours, day_low, day_high + flags
+    //rtc_latched: [u8; 5], // Snapshot of regs when latch
+    //rtc_latch_active: bool,
+    
+
 }
 
 impl Default for Mbc1State {
@@ -20,11 +36,22 @@ impl Default for Mbc1State {
         }
     }
 }
+impl Default for Mbc3State {
+    fn default() -> Self {
+        Self {
+            ram_enable: false,
+            rom_bank: 1,
+            ram_or_rtc_sel: 0,
+            latch_prev: 0,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 enum Mbc {
     None,
     Mbc1(Mbc1State),
+    Mbc3(Mbc3State)
     // Later: mbc2, mbc3..
 }
 
@@ -96,6 +123,7 @@ impl<'a> MMU<'a> {
             0x0 => Mbc::None,
             // TODO: Set different Mbc based on number
             0x1 | 0x2 | 0x3 => Mbc::Mbc1(Mbc1State::default()),
+            0xF | 0x10 | 0x11 | 0x12 | 0x13 => Mbc::Mbc3(Mbc3State::default()),
             _ => {
                 panic!("Cartdridge type not supported yet: {:#04X}", cart_type);
             }
@@ -182,6 +210,13 @@ impl<'a> MMU<'a> {
                         }
 
                     },
+                    Mbc::Mbc3(state) => {
+                        let mut bank = state.rom_bank;
+                        if bank == 0 { bank = 1};
+                        let total_banks = self.rom_total_banks();
+                        let rom_index = ((bank as u16 % total_banks)as usize * 0x4000) as usize + (addr as usize- 0x4000); 
+                        self.rom.data[rom_index]
+                    },
                 }
             },
             0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
@@ -204,6 +239,25 @@ impl<'a> MMU<'a> {
                             let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
                             self.sram[sram_index]
                         
+                        }
+                    },
+                    Mbc::Mbc3(state) => {
+                        if state.ram_enable == false {
+                            return 0xFF
+                        }
+                        match state.ram_or_rtc_sel {
+                            0x0..=0x7  => { // Select RAM Bank
+                                let addr_in_window: usize = (addr - 0xA000) as usize;
+                                let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
+                                self.sram[sram_index] 
+                            },
+                            0x8..=0xC => { // Select RTC reg
+                                let selected_register = state.ram_or_rtc_sel - 0x8;
+                                // Select register value: TODO
+                                0
+                            },
+                            _=> unreachable!("MBC3 Should not have ram_or_rtc_sel register out of supported index")
                         }
                     },
                 }
@@ -279,6 +333,7 @@ impl<'a> MMU<'a> {
                         state.mode = value & 0b1;
                     },
                     0xA000 ..= 0xBFFF => {
+                        if !state.ram_enable {return;}
                         let ram_exists = self.rom.data[0x0149] != 0;
                         if ram_exists && state.ram_enable { 
                             let mem_pos = (addr - 0xA000) as usize;
@@ -290,6 +345,65 @@ impl<'a> MMU<'a> {
                     },
                 }
 
+            },
+            Mbc::Mbc3(ref mut state) => {
+                match addr {
+                    0x0000..=0x1FFF => { // RAM and Timer Enable
+                        state.ram_enable = (value & 0x0F) == 0x0A; // Enable read/write to ram and rtc registers 
+                    },
+                    0x2000..=0x3FFF => { //Set rom bank
+                        state.rom_bank = value & 0x7F;
+                        if state.rom_bank == 0 {
+                            state.rom_bank = 1;
+                        }
+                    },
+                    0x4000..=0x5FFF => { // Set ram_or_rtc_sel register
+                        state.ram_or_rtc_sel = value;
+                        match value {
+                            0x0..=0x3  => { // Write RAM Bank
+                                state.ram_or_rtc_sel = value;
+                            },
+                            0x8..=0xC => { // Write RTC reg
+                                state.ram_or_rtc_sel = value;
+
+                            },
+                            _=> println!("MBC3 Should not set ram_or_rtc_sel register to unsuported indexes")
+                        }
+                    },
+                    0x6000..=0x7FFF => { // Latch clock data TODO
+                            // Do snapshot of rtc_regs to -> rtc_latched
+                            let v = value & 0x01;
+                            if state.latch_prev == 0 && v == 1 {
+                                // Do snapshot rtc_regs -> rtc_latched
+                            }
+                            state.latch_prev = v
+
+
+
+                        
+
+                    }, 
+                    0xA000 ..=0xBFFF => { // Write SRAM or one rtc register
+                        if !state.ram_enable {return;}
+                        match state.ram_or_rtc_sel {
+                            0x0..=0x3  => { // Write RAM Bank
+                                let addr_in_window: usize = (addr - 0xA000) as usize;
+                                let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
+                                self.sram[sram_index] = value
+                            },
+                            0x8..=0xC => { // Write RTC reg
+                                let selected_register = state.ram_or_rtc_sel - 0x8;
+                                // Select register value: TODO
+                                // Write to RTC register
+                            },
+                            _=> unreachable!("MBC3 Should not write ram_or_rtc_sel register out of supported index")
+                        }
+                    },
+                    _ => {
+                           panic!("MBC_WRITE: Mbc3 unmapped write area");
+                    }, 
+                }
             },
             _=> {
                 let cart_type = self.rom.data[0x0147];
