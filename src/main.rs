@@ -6,6 +6,7 @@ mod instructions;
 mod ppu;
 mod input;
 
+use std::fs;
 use std::io::{self, Read};
 use std::path::{Path};
 use std::time::{Duration, Instant};
@@ -81,6 +82,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
+
+    // Load Game Data
+    let sav_path = rom_path.with_extension("sav"); 
+    if sav_path.exists() {
+        let data = fs::read(&sav_path)?;
+        let len = mmu.sram.len().min(data.len());
+        mmu.sram[..len].copy_from_slice(&data[..len]);
+        
+    }
+
     
     // let mut tile_window = Window::new(
     //     "Test - ESC to exit",
@@ -152,6 +163,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
                std::thread::sleep(frame_time - elapsed);
                //elapsed = frame_start.elapsed();
             } 
+        }
+        // Save Game Data
+        if mmu.is_sram_modified {
+            //println!("Saving");
+            fs::write(&sav_path, &mmu.sram)?;
+            mmu.is_sram_modified = false;
         }
         
     };

@@ -84,6 +84,7 @@ pub struct MMU<'a> {
     pub ie: u8, // 0xFFFF
     pub mbc: Mbc,
     rom: &'a ROM,
+    pub is_sram_modified: bool,
 }
 
 impl<'a> MMU<'a> {
@@ -117,6 +118,7 @@ impl<'a> MMU<'a> {
             ie: 0x0,
             mbc: Mbc::None,
             rom,
+            is_sram_modified: false,
         }; 
         let cart_type = rom.data[0x0147];
         mmu.mbc = match cart_type {
@@ -338,6 +340,7 @@ impl<'a> MMU<'a> {
                         if ram_exists && state.ram_enable { 
                             let mem_pos = (addr - 0xA000) as usize;
                             self.sram[mem_pos] = value;
+                            self.is_sram_modified = true;
                         }
                     },
                     _ => {
@@ -376,12 +379,7 @@ impl<'a> MMU<'a> {
                             if state.latch_prev == 0 && v == 1 {
                                 // Do snapshot rtc_regs -> rtc_latched
                             }
-                            state.latch_prev = v
-
-
-
-                        
-
+                            state.latch_prev = v                        
                     }, 
                     0xA000 ..=0xBFFF => { // Write SRAM or one rtc register
                         if !state.ram_enable {return;}
@@ -390,7 +388,8 @@ impl<'a> MMU<'a> {
                                 let addr_in_window: usize = (addr - 0xA000) as usize;
                                 let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
                                 let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
-                                self.sram[sram_index] = value
+                                self.sram[sram_index] = value;
+                                self.is_sram_modified = true;
                             },
                             0x8..=0xC => { // Write RTC reg
                                 let selected_register = state.ram_or_rtc_sel - 0x8;
