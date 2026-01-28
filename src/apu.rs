@@ -9,12 +9,18 @@ pub struct APU {
     tcycle_accum: u32,
     fs_counter: u32,
     control: AudioControl,
+    
+    fs_step: u8, // (0..7)
 
     ch2_active: bool,
     ch2_phase: f32,
     ch2_freq_hz: f32,
     ch2_amp: f32,
     ch2_duty: u8, // 0.. 3
+    ch2_env_volume: u8, // (0..15) actual vol
+    ch2_env_period: u8, // (0..7)
+    ch2_env_dir: i8, // 1 | -1
+    ch2_env_timer: u8, // countdown
 
     prev_n24: u8,
 }
@@ -52,7 +58,8 @@ impl APU {
     pub fn new(control: AudioControl) -> Self {
         Self {
             tcycle_accum: 0,
-            fs_counter: 0, 
+            fs_counter: 0,
+            fs_step: 0,
             control,
             
             ch2_active: false,
@@ -60,8 +67,13 @@ impl APU {
             ch2_freq_hz: 0.0,
             ch2_amp: 0.0,
             ch2_duty: 2, // 50% by default at the moment
+            ch2_env_volume: 0, // (0..15) actual vol
+            ch2_env_period: 0, // (0..7)
+            ch2_env_dir: 0, // 1 | -1
+            ch2_env_timer: 0, // countdown
 
             prev_n24: 0,
+
         }
     }
 
@@ -96,7 +108,11 @@ impl APU {
         let trigger_now = (nr24 & 0x80) != 0;
         let trigger_edge = trigger_now && (self.prev_n24 & 0x80) == 0;
         self.prev_n24 = nr24;
-        self.prev_n24 &= 0x7F; // Clean trigger after compsumption
+
+         // Clean trigger after compsumption
+        if trigger_edge {
+            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+        }
 
         if apu_on && trigger_edge {
             // duty (0..3) now only save, not use
@@ -112,10 +128,21 @@ impl APU {
                 self.ch2_freq_hz = 0.0;
             }
 
+            let initial = (nr22 >> 4) & 0x0F;
+            let dir_up = (nr22 & 0x08) != 0;
+            let period = nr22 & 0x07;
+            self.ch2_env_volume = initial;
+            self.ch2_env_dir = if dir_up { 1 } else { -1 };
+            self.ch2_env_period = period;
+            // timer: in Hardware is loaded with 'period' if it is 0 no advance
+            self.ch2_env_timer = period;
+
             // Initial vol: NR22 bits 7..4 (0..15)
-            let vol = (nr22 >> 4) & 0x0F;
+            let vol = self.ch2_env_volume;
             self.ch2_amp = (vol as f32) * 0.004; // 0..0.06 aprox
             self.ch2_active = vol != 0 && self.ch2_freq_hz > 0.0;
+
+
 
             if self.ch2_active {
                 self.control.enabled.store(true, Ordering::Relaxed);
@@ -138,7 +165,42 @@ impl APU {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
+        self.fs_step = (self.fs_step + 1) & 7;
+        if self.fs_step == 7 {
+            self.ch2_envelope_tick();
+        }
     }
+
+    fn ch2_envelope_tick(&mut self) {
+        if !self.ch2_active {
+            return;
+        }
+        // Period=0 means "no envelope stepping" in this minimal model
+        if self.ch2_env_period == 0 {
+            return; 
+        }
+        if self.ch2_env_period > 0 {
+            self.ch2_env_timer -= 1;
+        }
+        if self.ch2_env_timer == 0 {
+            self.ch2_env_timer = self.ch2_env_period;
+            let v = self.ch2_env_volume as i16 + self.ch2_env_dir as i16;
+            let new_v = v.clamp(0, 15) as u8;
+
+            // If it is in the limit, do not slow it more (minimum)
+            if new_v != self.ch2_env_volume {
+                self.ch2_env_volume = new_v;
+                // Refresh amp published to callback
+                let amp = (self.ch2_env_volume as f32) * 0.004;
+                self.control
+                    .amp_milli
+                    .store((amp * 1000.0) as u32, Ordering::Relaxed);
+            }
+        }
+
+    }
+
+
 }
 
 #[derive(Clone)]
