@@ -1,6 +1,6 @@
 use std::sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering}};
 
-use crate::memory::MMU;
+use crate::{apu, memory::MMU};
 
 const WAVE_START: usize = 0x20;
 const FS_PERIOD_T: u32 = 8192; // 8192 tcycles -> 512Hz
@@ -9,6 +9,14 @@ pub struct APU {
     tcycle_accum: u32,
     fs_counter: u32,
     control: AudioControl,
+
+    ch2_active: bool,
+    ch2_phase: f32,
+    ch2_freq_hz: f32,
+    ch2_amp: f32,
+    ch2_duty: u8, // 0.. 3
+
+    prev_n24: u8,
 }
 
 #[repr(usize)]
@@ -43,15 +51,23 @@ enum NR {
 impl APU {
     pub fn new(control: AudioControl) -> Self {
         Self {
-           tcycle_accum: 0,
-           fs_counter: 0, 
-           control,
+            tcycle_accum: 0,
+            fs_counter: 0, 
+            control,
+            
+            ch2_active: false,
+            ch2_phase: 0.0,
+            ch2_freq_hz: 0.0,
+            ch2_amp: 0.0,
+            ch2_duty: 2, // 50% by default at the moment
+
+            prev_n24: 0,
         }
     }
 
 
     pub fn step(&mut self, mmu: &mut MMU, mcycles: u16) {
-        let audio_regs = &mut mmu.audio_regs;
+        
         let tcycles = mcycles as u32 * 4;
         self.tcycle_accum = self.tcycle_accum.wrapping_add(tcycles);
         
@@ -62,11 +78,59 @@ impl APU {
         }
 
         let nr52 = mmu.audio_regs[NR::NR52 as usize];
-        let apu_on = (nr52 & 0x80) != 0;
-        self.control.enabled.store(apu_on, Ordering::Relaxed);
+
+        self.ch2_trigger(mmu);
+        
 
     }
 
+    fn ch2_trigger(&mut self, mmu: &mut MMU) {
+        let nr52 = mmu.audio_regs[NR::NR52 as usize];
+        let apu_on = (nr52 & 0x80) != 0;
+
+        let nr21 = mmu.audio_regs[NR::NR21 as usize]; // duty_length
+        let nr22 = mmu.audio_regs[NR::NR22 as usize]; // envelope  (will use innitial volume at the moment)
+        let nr23 = mmu.audio_regs[NR::NR23 as usize]; // freq_low
+        let nr24 = mmu.audio_regs[NR::NR24 as usize]; // freq high + trigger
+
+        let trigger_now = (nr24 & 0x80) != 0;
+        let trigger_edge = trigger_now && (self.prev_n24 & 0x80) == 0;
+        self.prev_n24 = nr24;
+        self.prev_n24 &= 0x7F; // Clean trigger after compsumption
+
+        if apu_on && trigger_edge {
+            // duty (0..3) now only save, not use
+            self.ch2_duty = (nr21 >> 6) & 0x03;
+
+            // Freq: x = 11-bit (NR23 + NR24[0..2])
+            let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
+            let denom = 2048u16.saturating_sub(x);
+
+            if denom != 0 {
+                self.ch2_freq_hz = 131072.0 / (denom as f32);
+            } else {
+                self.ch2_freq_hz = 0.0;
+            }
+
+            // Initial vol: NR22 bits 7..4 (0..15)
+            let vol = (nr22 >> 4) & 0x0F;
+            self.ch2_amp = (vol as f32) * 0.004; // 0..0.06 aprox
+            self.ch2_active = vol != 0 && self.ch2_freq_hz > 0.0;
+
+            if self.ch2_active {
+                self.control.enabled.store(true, Ordering::Relaxed);
+                self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
+                self.control.amp_milli.store((self.ch2_amp * 1000.0) as u32, Ordering::Relaxed);
+            } else {
+                self.control.enabled.store(false, Ordering::Relaxed);
+                self.control.freq_millihz.store(0, Ordering::Relaxed);
+                self.control.amp_milli.store(0, Ordering::Relaxed);
+            }
+        }
+
+        
+        
+    }
 
     fn frame_sequencer_tick(&mut self, mmu: &mut MMU) {
         // Ticks % 8 -> Envelope sweep
@@ -79,7 +143,7 @@ impl APU {
 pub struct AudioControl {
     pub enabled: Arc<AtomicBool>,
     pub freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
-    pub amp_milli: Arc<AtomicU32>
+    pub amp_milli: Arc<AtomicU32>,
 }
 
 impl AudioControl {
