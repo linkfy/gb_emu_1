@@ -294,11 +294,22 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                 let sr = sample_rate as f32;
                 let period = sr / freq;
 
+                let duty = ctrl.duty.load(Ordering::Relaxed) as u8;
+                let duty_ratio = match duty & 0x03 {
+                    0 => 1.0 / 8.0, // 12.5%
+                    1 => 2.0 / 8.0, // 25%
+                    2 => 4.0 / 8.0, // 50%
+                    _=> 6.0 / 8.0, // 75%
+                };
+
                 for frame in out.chunks_mut(channels) {
                     phase += 1.0;
                     if phase >= period {phase -= period;}
 
-                    let v = if phase < (period * 0.5) {amp} else {-amp};
+                    // Before square wave always 50% duty
+                    //let v = if (phase / 0.5) < period  {amp} else {-amp};
+                    // Now square uses duty to decide 
+                    let v = if (phase / period) < duty_ratio {amp} else {-amp};
 
                     // Duplicate to all channels (stereo)
                     for c in frame.iter_mut() {

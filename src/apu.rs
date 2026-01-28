@@ -121,10 +121,12 @@ impl APU {
                 self.control.enabled.store(true, Ordering::Relaxed);
                 self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
                 self.control.amp_milli.store((self.ch2_amp * 1000.0) as u32, Ordering::Relaxed);
+                self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
             } else {
                 self.control.enabled.store(false, Ordering::Relaxed);
                 self.control.freq_millihz.store(0, Ordering::Relaxed);
                 self.control.amp_milli.store(0, Ordering::Relaxed);
+                self.control.duty.store(0, Ordering::Relaxed);
             }
         }
 
@@ -144,6 +146,7 @@ pub struct AudioControl {
     pub enabled: Arc<AtomicBool>,
     pub freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
     pub amp_milli: Arc<AtomicU32>,
+    pub duty: Arc<AtomicU32>,
 }
 
 impl AudioControl {
@@ -152,6 +155,7 @@ impl AudioControl {
             enabled: Arc::new(AtomicBool::new(false)),
             freq_millihz: Arc::new(AtomicU32::new(440_000)),
             amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+            duty: Arc::new(AtomicU32::new(2)),
         }
     }
 }
