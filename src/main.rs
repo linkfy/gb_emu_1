@@ -4,6 +4,7 @@ mod memory;
 mod rom;
 mod instructions;
 mod ppu;
+mod apu;
 mod input;
 
 use std::fs;
@@ -15,6 +16,7 @@ use cpu::CPU;
 use memory::MMU;
 use rom::ROM;
 use ppu::PPU;
+use apu::APU;
 use minifb::{Key, Window, WindowOptions, Scale};
 use input::{JoypadState, Button};
 
@@ -82,6 +84,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
+    let mut apu = APU::new();
+
 
     // Load Game Data
     let sav_path = rom_path.with_extension("sav"); 
@@ -145,6 +149,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
             let cycles = cpu.step(&mut mmu, false);
             ppu.step(&mut mmu, cycles);
+            apu.step(&mut mmu, cycles);
             frame_cycles += cycles as u32 * 4;    
         }
         blit_ppu_to_screen(&ppu, &mut screen_buffer, WIDTH, HEIGHT);
