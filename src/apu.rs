@@ -1,3 +1,5 @@
+use std::sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering}};
+
 use crate::memory::MMU;
 
 const WAVE_START: usize = 0x20;
@@ -6,6 +8,7 @@ const FS_PERIOD_T: u32 = 8192; // 8192 tcycles -> 512Hz
 pub struct APU {
     tcycle_accum: u32,
     fs_counter: u32,
+    control: AudioControl,
 }
 
 #[repr(usize)]
@@ -38,12 +41,14 @@ enum NR {
 }
 
 impl APU {
-    pub fn new() -> Self {
-        APU {
+    pub fn new(control: AudioControl) -> Self {
+        Self {
            tcycle_accum: 0,
            fs_counter: 0, 
+           control,
         }
     }
+
 
     pub fn step(&mut self, mmu: &mut MMU, mcycles: u16) {
         let audio_regs = &mut mmu.audio_regs;
@@ -54,10 +59,14 @@ impl APU {
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
             self.frame_sequencer_tick(mmu);
-
         }
 
+        let nr52 = mmu.audio_regs[NR::NR52 as usize];
+        let apu_on = (nr52 & 0x80) != 0;
+        self.control.enabled.store(apu_on, Ordering::Relaxed);
+
     }
+
 
     fn frame_sequencer_tick(&mut self, mmu: &mut MMU) {
         // Ticks % 8 -> Envelope sweep
@@ -66,3 +75,19 @@ impl APU {
     }
 }
 
+#[derive(Clone)]
+pub struct AudioControl {
+    pub enabled: Arc<AtomicBool>,
+    pub freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
+    pub amp_milli: Arc<AtomicU32>
+}
+
+impl AudioControl {
+    pub fn new() -> Self {
+        Self {
+            enabled: Arc::new(AtomicBool::new(false)),
+            freq_millihz: Arc::new(AtomicU32::new(440_000)),
+            amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+        }
+    }
+}

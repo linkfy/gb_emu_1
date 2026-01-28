@@ -1,6 +1,4 @@
 use core::panic;
-use std::os::macos::raw::stat;
-
 use crate::{input::JoypadState, rom::ROM};
 
 #[derive(Clone, Copy, Debug)]

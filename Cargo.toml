@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 hex = "0.4.3"
 minifb = "0.28"
+cpal = "0.17.1"
 
 [profile.release]
 opt-level = "z" # Optimize for size ("s" is an alternative to test)

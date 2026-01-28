@@ -11,12 +11,16 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path};
 use std::time::{Duration, Instant};
+use std::{sync::atomic::Ordering};
+use cpal::traits::StreamTrait;
+use cpal::{SampleRate, traits::{DeviceTrait, HostTrait}};
 
 use cpu::CPU;
 use memory::MMU;
 use rom::ROM;
 use ppu::PPU;
 use apu::APU;
+use apu::AudioControl;
 use minifb::{Key, Window, WindowOptions, Scale};
 use input::{JoypadState, Button};
 
@@ -65,26 +69,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
     let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkr.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
+    let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
     
-    let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     
-
-
     let mut joypad = JoypadState::default();
     let rom: ROM = ROM::open(rom_path)?;
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
-    let mut apu = APU::new();
+
+    let audio_ctrl = AudioControl::new();
+    let (audio_stream, _sr) = start_audio_stream(audio_ctrl.clone());
+    let _keep_alive = audio_stream;
+    let mut apu = APU::new(audio_ctrl);
 
 
     // Load Game Data
@@ -258,4 +264,53 @@ fn blit_tiles_from_vram(mmu: &MMU, buffer: &mut [u32], width: usize, height: usi
     }
 
 
+}
+
+
+pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
+    let host = cpal::default_host();
+    let device = host.default_output_device().expect("No output device");
+
+    let supported = device.default_output_config().expect("No default output config");
+    let sample_rate = supported.sample_rate();
+    let channels = supported.channels() as usize;
+
+    // local status of oscillator (not shared)
+    let mut phase: f32 = 0.0;
+
+    let err_fn = |e| eprintln!("audio error: {e}");
+
+    let stream = match supported.sample_format() {
+        cpal::SampleFormat::F32 => device.build_output_stream(
+            &supported.config(),
+            move |out: &mut [f32], _| {
+                let enabled = ctrl.enabled.load(Ordering::Relaxed);
+                let freq = ctrl.freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0;
+                let amp = ctrl.amp_milli.load(Ordering::Relaxed) as f32 / 1000.0;
+                if !enabled || freq <= 0.0 {
+                    for s in out.iter_mut() {*s = 0.0; }
+                    return;
+                }
+                let sr = sample_rate as f32;
+                let period = sr / freq;
+
+                for frame in out.chunks_mut(channels) {
+                    phase += 1.0;
+                    if phase >= period {phase -= period;}
+
+                    let v = if phase < (period * 0.5) {amp} else {-amp};
+
+                    // Duplicate to all channels (stereo)
+                    for c in frame.iter_mut() {
+                        *c = v;
+                    }
+                }
+            },
+            err_fn,
+            None
+        ).unwrap(),
+        other => panic!("Sample format not supported in minimal path {:?}", other),
+    };
+    stream.play().expect("Play failed");
+    (stream, sample_rate)
 }
