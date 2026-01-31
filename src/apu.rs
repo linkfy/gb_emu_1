@@ -191,6 +191,7 @@ impl APU {
                 self.ch2_length_enabled = false;
                 self.ch2_active = false;
                 self.ch2_amp = 0.0;
+                self.control.enabled.store(false, Ordering::Relaxed);
             }
         }
     }
