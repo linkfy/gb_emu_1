@@ -249,9 +249,9 @@ impl APU {
         self.ch2_env_timer = period; // timer: in Hardware is loaded with 'period' if it is 0 no advance
 
         // Initial vol: NR22 bits 7..4 (0..15)
-        let vol = self.ch2_env_volume;
-        self.ch2_amp = (vol as f32) * 0.004; // 0..0.06 aprox
-        self.ch2_active = vol != 0 && self.ch2_freq_hz > 0.0;
+        let dac_on = (nr22 & 0xF8) != 0;
+        self.ch2_amp = if dac_on { (self.ch2_env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
+        self.ch2_active = dac_on;
 
         self.publish_ch2();
     }
