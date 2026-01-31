@@ -123,89 +123,22 @@ impl APU {
         let freq_changed = (nr23 != self.prev_n23) || ((nr24 & 0x07) != (self.prev_n24 & 0x07));
         let duty_changed = (nr21 >> 6) != (self.prev_n21 >> 6);
 
+        // Live updates -> sound active without trigger
         if apu_on && self.ch2_active {
-            if freq_changed {
-                // Freq: x = 11-bit (NR23 + NR24[0..2])
-                let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
-                let denom = 2048u16.saturating_sub(x);
-
-                self.ch2_freq_hz = if denom != 0 {
-                    131072.0 / (denom as f32)
-                } else {
-                     0.0
-                };
-                self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
-
-            }
-
-            if duty_changed {
-                 self.ch2_duty = (nr21 >> 6) & 0x03;
-                 self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
-
-            }
+            self.ch2_apply_live_updates(nr21, nr23, nr24, freq_changed, duty_changed);
         }
-
-     
-
-
-      
+    
+        // Trigger -> reset + load params
         if apu_on && trigger_edge {
-            // calculate length timer 
-            let load = nr21 & 0x3F; // first 6 bits = Initial length timer
-            self.ch2_length = 64 - load;
-            self.ch2_length_enabled = (nr24 & 0x40) != 0; // Bit 6 -> length enable 
+            self.ch2_apply_trigger(nr21, nr22, nr23, nr24);
+            // Clean trigger after compsumption
+            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
 
-            // duty (0..3) now only save, not use
-            self.ch2_duty = (nr21 >> 6) & 0x03;
-
-            // Freq: x = 11-bit (NR23 + NR24[0..2])
-            let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
-            let denom = 2048u16.saturating_sub(x);
-
-            if denom != 0 {
-                self.ch2_freq_hz = 131072.0 / (denom as f32);
-            } else {
-                self.ch2_freq_hz = 0.0;
-            }
-
-            let initial = (nr22 >> 4) & 0x0F;
-            let dir_up = (nr22 & 0x08) != 0;
-            let period = nr22 & 0x07;
-            self.ch2_env_volume = initial;
-            self.ch2_env_dir = if dir_up { 1 } else { -1 };
-            self.ch2_env_period = period;
-            // timer: in Hardware is loaded with 'period' if it is 0 no advance
-            self.ch2_env_timer = period;
-
-            // Initial vol: NR22 bits 7..4 (0..15)
-            let vol = self.ch2_env_volume;
-            self.ch2_amp = (vol as f32) * 0.004; // 0..0.06 aprox
-            self.ch2_active = vol != 0 && self.ch2_freq_hz > 0.0;
-
-
-
-            if self.ch2_active {
-                self.control.enabled.store(true, Ordering::Relaxed);
-                self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
-                self.control.amp_milli.store((self.ch2_amp * 1000.0) as u32, Ordering::Relaxed);
-                self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
-            } else {
-                self.control.enabled.store(false, Ordering::Relaxed);
-                self.control.freq_millihz.store(0, Ordering::Relaxed);
-                self.control.amp_milli.store(0, Ordering::Relaxed);
-                self.control.duty.store(0, Ordering::Relaxed);
-            }
         }
 
         self.prev_n21 = nr21;
         self.prev_n23 = nr23;
         self.prev_n24 = nr24;
-        // Clean trigger after compsumption
-        if trigger_edge {
-            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
-        }
-
-        
         
     }
 
@@ -213,10 +146,10 @@ impl APU {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
-        self.fs_step = (self.fs_step + 1) & 7;
         if self.fs_step == 7 {
             self.ch2_envelope_tick();
         }
+        self.fs_step = (self.fs_step + 1) & 7;
     }
 
     fn ch2_len_tick(&mut self) {
@@ -261,6 +194,67 @@ impl APU {
 
     }
 
+    fn ch2_compute_freq_hz(nr23: u8, nr24: u8) -> f32 {
+        let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
+        let denom = 2048u16.saturating_sub(x);
+        if denom != 0 { 131072.0 / (denom as f32) } else { 0.0 }
+    }
+
+    fn ch2_compute_duty(nr21: u8) -> u8 {
+       (nr21 >> 6) & 0x03
+    }
+
+    fn publish_ch2(&self) {
+        if self.ch2_active {
+            self.control.enabled.store(true, Ordering::Relaxed);
+            self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
+            self.control.amp_milli.store((self.ch2_amp * 1000.0) as u32, Ordering::Relaxed);
+            self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
+        } else {
+            self.control.enabled.store(false, Ordering::Relaxed);
+            self.control.freq_millihz.store(0, Ordering::Relaxed);
+            self.control.amp_milli.store(0, Ordering::Relaxed);
+            self.control.duty.store(0, Ordering::Relaxed);
+        }
+    }
+
+    fn ch2_apply_live_updates(&mut self, nr21: u8, nr23: u8, nr24: u8, freq_changed: bool, duty_changed: bool) {
+       if freq_changed {
+            self.ch2_freq_hz = Self::ch2_compute_freq_hz(nr23, nr24);
+            self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
+        }
+        if duty_changed {
+            self.ch2_duty = Self::ch2_compute_duty(nr21);
+            self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
+        } 
+    }
+
+    fn ch2_apply_trigger(&mut self, nr21: u8, nr22: u8, nr23: u8, nr24: u8) {
+        // calculate length timer 
+        let load = nr21 & 0x3F; // first 6 bits = Initial length timer
+        self.ch2_length = 64 - load;
+        self.ch2_length_enabled = (nr24 & 0x40) != 0; // Bit 6 -> length enable  
+
+        self.ch2_duty = Self::ch2_compute_duty(nr21);
+        self.ch2_freq_hz = Self::ch2_compute_freq_hz(nr23, nr24);
+
+        // Envelope init
+        let initial = (nr22 >> 4) & 0x0F;
+        let dir_up = (nr22 & 0x08) != 0;
+        let period = nr22 & 0x07;
+        
+        self.ch2_env_volume = initial;
+        self.ch2_env_dir = if dir_up { 1 } else { -1 };
+        self.ch2_env_period = period;
+        self.ch2_env_timer = period; // timer: in Hardware is loaded with 'period' if it is 0 no advance
+
+        // Initial vol: NR22 bits 7..4 (0..15)
+        let vol = self.ch2_env_volume;
+        self.ch2_amp = (vol as f32) * 0.004; // 0..0.06 aprox
+        self.ch2_active = vol != 0 && self.ch2_freq_hz > 0.0;
+
+        self.publish_ch2();
+    }
 
 }
 
