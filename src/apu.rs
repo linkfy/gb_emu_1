@@ -24,6 +24,8 @@ pub struct APU {
     ch2_env_dir: i8, // 1 | -1
     ch2_env_timer: u8, // countdown
 
+    prev_n21: u8,
+    prev_n23: u8,
     prev_n24: u8,
 }
 
@@ -76,6 +78,8 @@ impl APU {
             ch2_env_dir: 0, // 1 | -1
             ch2_env_timer: 0, // countdown
 
+            prev_n21: 0,
+            prev_n23: 0,
             prev_n24: 0,
 
         }
@@ -115,13 +119,36 @@ impl APU {
 
         let trigger_now = (nr24 & 0x80) != 0;
         let trigger_edge = trigger_now && (self.prev_n24 & 0x80) == 0;
-        self.prev_n24 = nr24;
+        
+        let freq_changed = (nr23 != self.prev_n23) || ((nr24 & 0x07) != (self.prev_n24 & 0x07));
+        let duty_changed = (nr21 >> 6) != (self.prev_n21 >> 6);
 
-         // Clean trigger after compsumption
-        if trigger_edge {
-            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+        if apu_on && self.ch2_active {
+            if freq_changed {
+                // Freq: x = 11-bit (NR23 + NR24[0..2])
+                let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
+                let denom = 2048u16.saturating_sub(x);
+
+                self.ch2_freq_hz = if denom != 0 {
+                    131072.0 / (denom as f32)
+                } else {
+                     0.0
+                };
+                self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
+
+            }
+
+            if duty_changed {
+                 self.ch2_duty = (nr21 >> 6) & 0x03;
+                 self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
+
+            }
         }
 
+     
+
+
+      
         if apu_on && trigger_edge {
             // calculate length timer 
             let load = nr21 & 0x3F; // first 6 bits = Initial length timer
@@ -170,6 +197,14 @@ impl APU {
             }
         }
 
+        self.prev_n21 = nr21;
+        self.prev_n23 = nr23;
+        self.prev_n24 = nr24;
+        // Clean trigger after compsumption
+        if trigger_edge {
+            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+        }
+
         
         
     }
@@ -205,7 +240,8 @@ impl APU {
             return; 
         }
         if self.ch2_env_period > 0 {
-            self.ch2_env_timer -= 1;
+            //self.ch2_env_timer -= 1;
+            self.ch2_env_timer = self.ch2_env_timer.saturating_sub(1);
         }
         if self.ch2_env_timer == 0 {
             self.ch2_env_timer = self.ch2_env_period;
