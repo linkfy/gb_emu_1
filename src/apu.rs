@@ -16,6 +16,8 @@ pub struct APU {
     ch2_phase: f32,
     ch2_freq_hz: f32,
     ch2_amp: f32,
+    ch2_length: u8,
+    ch2_length_enabled: bool,
     ch2_duty: u8, // 0.. 3
     ch2_env_volume: u8, // (0..15) actual vol
     ch2_env_period: u8, // (0..7)
@@ -66,6 +68,8 @@ impl APU {
             ch2_phase: 0.0,
             ch2_freq_hz: 0.0,
             ch2_amp: 0.0,
+            ch2_length: 0,
+            ch2_length_enabled: false,
             ch2_duty: 2, // 50% by default at the moment
             ch2_env_volume: 0, // (0..15) actual vol
             ch2_env_period: 0, // (0..7)
@@ -87,6 +91,10 @@ impl APU {
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
             self.frame_sequencer_tick(mmu);
+            // timer length tick Updated every 256 Hz
+            if self.fs_step & 1 == 0 {
+                self.ch2_len_tick();
+            }
         }
 
         let nr52 = mmu.audio_regs[NR::NR52 as usize];
@@ -115,6 +123,11 @@ impl APU {
         }
 
         if apu_on && trigger_edge {
+            // calculate length timer 
+            let load = nr21 & 0x3F; // first 6 bits = Initial length timer
+            self.ch2_length = 64 - load;
+            self.ch2_length_enabled = (nr24 & 0x40) != 0; // Bit 6 -> length enable 
+
             // duty (0..3) now only save, not use
             self.ch2_duty = (nr21 >> 6) & 0x03;
 
@@ -168,6 +181,17 @@ impl APU {
         self.fs_step = (self.fs_step + 1) & 7;
         if self.fs_step == 7 {
             self.ch2_envelope_tick();
+        }
+    }
+
+    fn ch2_len_tick(&mut self) {
+        if self.ch2_active && self.ch2_length_enabled && (self.ch2_length > 0) {
+            self.ch2_length = self.ch2_length.wrapping_sub(1);
+            if self.ch2_length == 0 {
+                self.ch2_length_enabled = false;
+                self.ch2_active = false;
+                self.ch2_amp = 0.0;
+            }
         }
     }
 
