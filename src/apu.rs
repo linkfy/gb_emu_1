@@ -12,6 +12,7 @@ pub struct APU {
     
     fs_step: u8, // (0..7)
 
+    ch1: PulseChan,
     ch2: PulseChan,
 }
 
@@ -75,6 +76,13 @@ struct PulseRegs {
     nr4: usize, // freq high + trigger + len enable (NRx4)
 }
 
+const PULSE_CH1_REGS: PulseRegs = PulseRegs {
+    nr1: NR::NR11 as usize,
+    nr2: NR::NR12 as usize,
+    nr3: NR::NR13 as usize,
+    nr4: NR::NR14 as usize,
+};
+
 const PULSE_CH2_REGS: PulseRegs = PulseRegs {
     nr1: NR::NR21 as usize,
     nr2: NR::NR22 as usize,
@@ -90,6 +98,7 @@ impl APU {
             fs_step: 0,
             control,
             
+            ch1: PulseChan::default(),
             ch2: PulseChan::default(),
 
         }
@@ -104,14 +113,14 @@ impl APU {
         self.fs_counter = self.fs_counter.wrapping_add(tcycles);
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
-            Self::frame_sequencer_tick(&self.control, &mut self.fs_step, &mut self.ch2);
+            Self::frame_sequencer_tick(&self.control, &mut self.fs_step, &mut self.ch1, &mut self.ch2);
             // timer length tick Updated every 256 Hz
-            if self.fs_step & 1 == 0 {
-                Self::ch_len_tick(&self.control, &mut self.ch2);
-            }
+            
         }
         
+        Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS);
         Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
+        Self::publish_mix(&self.control, &self.ch1, &self.ch2);
 
     }
 
@@ -172,14 +181,24 @@ impl APU {
         
     }
 
-    fn frame_sequencer_tick(control: &AudioControl, fs_step: &mut u8, ch: &mut PulseChan) {
+    fn frame_sequencer_tick(control: &AudioControl, fs_step: &mut u8, ch1: &mut PulseChan, ch2: &mut PulseChan) {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
-        if *fs_step == 7 {
-            Self::pulse_envelope_tick(control, ch);
+
+        let step = *fs_step & 7;
+
+        if (step & 1) == 0 {
+                Self::ch_len_tick(control, ch1);
+                Self::ch_len_tick(control, ch2);
         }
-        *fs_step = (*fs_step + 1) & 7;
+
+        if step == 7 {
+            Self::pulse_envelope_tick(control, ch1);
+            Self::pulse_envelope_tick(control, ch2);
+        }
+        
+        *fs_step = (step + 1) & 7;
     }
 
     fn ch_len_tick(control: &AudioControl, ch: &mut PulseChan) {
@@ -245,6 +264,19 @@ impl APU {
         }
     }
 
+    fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan) {
+        if ch1.active {
+            Self::publish_ch(control, ch1);
+        } else if ch2.active {
+            Self::publish_ch(control, ch2);
+        } else {
+            control.enabled.store(false, Ordering::Relaxed);
+            control.freq_millihz.store(0, Ordering::Relaxed);
+            control.amp_milli.store(0, Ordering::Relaxed);
+            control.duty.store(0, Ordering::Relaxed);    
+        }
+    }
+
     fn pulse_apply_live(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
         let nr1 = mmu.audio_regs[regs.nr1];
         let nr3 = mmu.audio_regs[regs.nr3];
@@ -289,14 +321,14 @@ impl APU {
         ch.amp = if dac_on { (ch.env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
         ch.active = dac_on;
 
-        Self::publish_ch(control, ch);
+        //Self::publish_ch(control, ch);
     }
 
     fn pulse_force_off(control: &AudioControl, ch: &mut PulseChan) {
         ch.active= false;
         ch.amp = 0.0;
         ch.phase = 0.0;
-        Self::publish_ch(control, ch);
+        //Self::publish_ch(control, ch);
     }
 
 }
