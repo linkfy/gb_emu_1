@@ -194,10 +194,10 @@ impl APU {
         }
 
         if step == 7 {
-            Self::pulse_envelope_tick(control, ch1);
-            Self::pulse_envelope_tick(control, ch2);
+            Self::pulse_envelope_tick(ch1);
+            Self::pulse_envelope_tick(ch2);
         }
-        
+
         *fs_step = (step + 1) & 7;
     }
 
@@ -210,7 +210,7 @@ impl APU {
         }
     }
 
-    fn pulse_envelope_tick(control: &AudioControl, ch: &mut PulseChan) {
+    fn pulse_envelope_tick(ch: &mut PulseChan) {
         if !ch.active {
             return;
         }
@@ -231,10 +231,7 @@ impl APU {
             if new_v != ch.env_volume {
                 ch.env_volume = new_v;
                 // Refresh amp published to callback
-                let amp = (ch.env_volume as f32) * 0.004;
-                control
-                    .amp_milli
-                    .store((amp * 1000.0) as u32, Ordering::Relaxed);
+                ch.amp = (ch.env_volume as f32) * 0.004;
             }
         }
 
@@ -284,11 +281,11 @@ impl APU {
 
         if freq_changed {
             ch.freq_hz= Self::ch_compute_freq_hz(nr3, nr4);
-            control.freq_millihz.store((ch.freq_hz* 1000.0) as u32, Ordering::Relaxed);
+            //control.freq_millihz.store((ch.freq_hz* 1000.0) as u32, Ordering::Relaxed);
         }
         if duty_changed {
             ch.duty = Self::ch_compute_duty(nr1);
-            control.duty.store(ch.duty as u32, Ordering::Relaxed);
+            //control.duty.store(ch.duty as u32, Ordering::Relaxed);
         } 
     }
 
@@ -321,14 +318,14 @@ impl APU {
         ch.amp = if dac_on { (ch.env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
         ch.active = dac_on;
 
-        //Self::publish_ch(control, ch);
+        // Publish AudioControl happens in publish_mix() only
     }
 
     fn pulse_force_off(control: &AudioControl, ch: &mut PulseChan) {
         ch.active= false;
         ch.amp = 0.0;
         ch.phase = 0.0;
-        //Self::publish_ch(control, ch);
+        // Publish AudioControl happens in publish_mix() only
     }
 
 }
