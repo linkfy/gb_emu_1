@@ -12,21 +12,7 @@ pub struct APU {
     
     fs_step: u8, // (0..7)
 
-    ch2_active: bool,
-    ch2_phase: f32,
-    ch2_freq_hz: f32,
-    ch2_amp: f32,
-    ch2_length: u8,
-    ch2_length_enabled: bool,
-    ch2_duty: u8, // 0.. 3
-    ch2_env_volume: u8, // (0..15) actual vol
-    ch2_env_period: u8, // (0..7)
-    ch2_env_dir: i8, // 1 | -1
-    ch2_env_timer: u8, // countdown
-
-    prev_n21: u8,
-    prev_n23: u8,
-    prev_n24: u8,
+    ch2: PulseChan,
 }
 
 #[repr(usize)]
@@ -58,6 +44,44 @@ enum NR {
     NR52 = 0x16, // FF26
 }
 
+#[derive(Default)]
+struct PulseChan {
+    active: bool,
+    phase: f32,
+    freq_hz: f32,
+    amp: f32,
+
+    length: u8,
+    length_enabled: bool,
+
+    duty: u8, // 0..3
+
+    env_volume: u8, // 0..15
+    env_period: u8, // 0..7
+    env_dir: i8, // +1 / -1
+    env_timer: u8, // countdown
+
+    // for edge/live-updates (per channel)
+    prev_1: u8,
+    prev_3: u8,
+    prev_4: u8,
+}
+
+#[derive(Clone, Copy)]
+struct PulseRegs {
+    nr1: usize, // duty/length
+    nr2: usize, // Envelope (NRx2)
+    nr3: usize, // freq low (NRx3)
+    nr4: usize, // freq high + trigger + len enable (NRx4)
+}
+
+const PULSE_CH2_REGS: PulseRegs = PulseRegs {
+    nr1: NR::NR21 as usize,
+    nr2: NR::NR22 as usize,
+    nr3: NR::NR23 as usize,
+    nr4: NR::NR24 as usize,
+};
+
 impl APU {
     pub fn new(control: AudioControl) -> Self {
         Self {
@@ -66,21 +90,7 @@ impl APU {
             fs_step: 0,
             control,
             
-            ch2_active: false,
-            ch2_phase: 0.0,
-            ch2_freq_hz: 0.0,
-            ch2_amp: 0.0,
-            ch2_length: 0,
-            ch2_length_enabled: false,
-            ch2_duty: 2, // 50% by default at the moment
-            ch2_env_volume: 0, // (0..15) actual vol
-            ch2_env_period: 0, // (0..7)
-            ch2_env_dir: 0, // 1 | -1
-            ch2_env_timer: 0, // countdown
-
-            prev_n21: 0,
-            prev_n23: 0,
-            prev_n24: 0,
+            ch2: PulseChan::default(),
 
         }
     }
@@ -94,116 +104,116 @@ impl APU {
         self.fs_counter = self.fs_counter.wrapping_add(tcycles);
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
-            self.frame_sequencer_tick(mmu);
+            Self::frame_sequencer_tick(&self.control, &mut self.fs_step, &mut self.ch2);
             // timer length tick Updated every 256 Hz
             if self.fs_step & 1 == 0 {
-                self.ch2_len_tick();
+                Self::ch_len_tick(&self.control, &mut self.ch2);
             }
         }
-        self.ch2_trigger(mmu);
         
+        Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
 
     }
 
-    fn ch2_trigger(&mut self, mmu: &mut MMU) {
+       fn pulse_tick(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs) {
         let nr52 = mmu.audio_regs[NR::NR52 as usize];
         let apu_on = (nr52 & 0x80) != 0;
 
         if !apu_on {
             // Master OFF -> silence
-            self.ch2_force_off();
+            Self::pulse_force_off(control, ch);
             return;
         }
 
 
-        let nr21 = mmu.audio_regs[NR::NR21 as usize]; // duty_length
-        let nr22 = mmu.audio_regs[NR::NR22 as usize]; // envelope  (will use innitial volume at the moment)
-        let nr23 = mmu.audio_regs[NR::NR23 as usize]; // freq_low
-        let nr24 = mmu.audio_regs[NR::NR24 as usize]; // freq high + trigger
+        let nr1 = mmu.audio_regs[regs.nr1]; // duty_length
+        let nr2 = mmu.audio_regs[regs.nr2]; // envelope  (will use innitial volume at the moment)
+        let nr3 = mmu.audio_regs[regs.nr3]; // freq_low
+        let nr4 = mmu.audio_regs[regs.nr4]; // freq high + trigger
 
-        let dac_on = (nr22 & 0xF8) != 0;
+        let dac_on = (nr2 & 0xF8) != 0;
         // Dac off? channel off then
         if !dac_on {
-            if self.ch2_active {
-                self.ch2_force_off();
+            if ch.active {
+                Self::pulse_force_off(control, ch);
             }
             // Clean status
-            self.prev_n21 = nr21;
-            self.prev_n23 = nr23;
-            self.prev_n24 = nr24;
+            ch.prev_1 = nr1;
+            ch.prev_3 = nr3;
+            ch.prev_4 = nr4;
             // Clean trigger
-            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+            mmu.audio_regs[regs.nr4] &= 0x7F; 
             return;
 
         }
 
-        let trigger_now = (nr24 & 0x80) != 0;
-        let trigger_edge = trigger_now && (self.prev_n24 & 0x80) == 0;
+        let trigger_now = (nr4 & 0x80) != 0;
+        let trigger_edge = trigger_now && (ch.prev_4 & 0x80) == 0;
         
-        let freq_changed = (nr23 != self.prev_n23) || ((nr24 & 0x07) != (self.prev_n24 & 0x07));
-        let duty_changed = (nr21 >> 6) != (self.prev_n21 >> 6);
+        let freq_changed = (nr3 != ch.prev_3) || ((nr4 & 0x07) != (ch.prev_4 & 0x07));
+        let duty_changed = (nr1 >> 6) != (ch.prev_1 >> 6);
 
         // Live updates -> sound active without trigger
-        if apu_on && self.ch2_active {
-            self.ch2_apply_live_updates(nr21, nr23, nr24, freq_changed, duty_changed);
+        if ch.active {
+            Self::pulse_apply_live(control, mmu, ch, regs, freq_changed, duty_changed);
         }
     
         // Trigger -> reset + load params
-        if apu_on && trigger_edge {
-            self.ch2_apply_trigger(nr21, nr22, nr23, nr24);
+        if trigger_edge {
+            Self::pulse_apply_trigger(control, mmu, ch, regs);
             // Clean trigger after compsumption
-            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+            mmu.audio_regs[regs.nr4] &= 0x7F; 
 
         }
 
-        self.prev_n21 = nr21;
-        self.prev_n23 = nr23;
-        self.prev_n24 = nr24;
+        ch.prev_1 = nr1;
+        ch.prev_3 = nr3;
+        ch.prev_4 = nr4;
         
     }
 
-    fn frame_sequencer_tick(&mut self, mmu: &mut MMU) {
+    fn frame_sequencer_tick(control: &AudioControl, fs_step: &mut u8, ch: &mut PulseChan) {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
-        if self.fs_step == 7 {
-            self.ch2_envelope_tick();
+        if *fs_step == 7 {
+            Self::pulse_envelope_tick(control, ch);
         }
-        self.fs_step = (self.fs_step + 1) & 7;
+        *fs_step = (*fs_step + 1) & 7;
     }
 
-    fn ch2_len_tick(&mut self) {
-        if self.ch2_active && self.ch2_length_enabled && (self.ch2_length > 0) {
-            self.ch2_length = self.ch2_length.wrapping_sub(1);
-            if self.ch2_length == 0 {
-                self.ch2_force_off();
+    fn ch_len_tick(control: &AudioControl, ch: &mut PulseChan) {
+        if ch.active && ch.length_enabled && (ch.length > 0) {
+            ch.length = ch.length.wrapping_sub(1);
+            if ch.length == 0 {
+                Self::pulse_force_off(control, ch);
             }
         }
     }
 
-    fn ch2_envelope_tick(&mut self) {
-        if !self.ch2_active {
+    fn pulse_envelope_tick(control: &AudioControl, ch: &mut PulseChan) {
+        if !ch.active {
             return;
         }
         // Period=0 means "no envelope stepping" in this minimal model
-        if self.ch2_env_period == 0 {
+        if ch.env_period == 0 {
             return; 
         }
-        if self.ch2_env_period > 0 {
-            //self.ch2_env_timer -= 1;
-            self.ch2_env_timer = self.ch2_env_timer.saturating_sub(1);
+        if ch.env_period > 0 {
+            //ch.env_timer -= 1;
+            ch.env_timer = ch.env_timer.saturating_sub(1);
         }
-        if self.ch2_env_timer == 0 {
-            self.ch2_env_timer = self.ch2_env_period;
-            let v = self.ch2_env_volume as i16 + self.ch2_env_dir as i16;
+        if ch.env_timer == 0 {
+            ch.env_timer = ch.env_period;
+            let v = ch.env_volume as i16 + ch.env_dir as i16;
             let new_v = v.clamp(0, 15) as u8;
 
             // If it is in the limit, do not slow it more (minimum)
-            if new_v != self.ch2_env_volume {
-                self.ch2_env_volume = new_v;
+            if new_v != ch.env_volume {
+                ch.env_volume = new_v;
                 // Refresh amp published to callback
-                let amp = (self.ch2_env_volume as f32) * 0.004;
-                self.control
+                let amp = (ch.env_volume as f32) * 0.004;
+                control
                     .amp_milli
                     .store((amp * 1000.0) as u32, Ordering::Relaxed);
             }
@@ -211,73 +221,82 @@ impl APU {
 
     }
 
-    fn ch2_compute_freq_hz(nr23: u8, nr24: u8) -> f32 {
-        let x: u16 = (((nr24 as u16) & 0x07) << 8) | (nr23 as u16);
+    fn ch_compute_freq_hz(nrx3: u8,  nrx4: u8) -> f32 {
+        let x: u16 = (((nrx4 as u16) & 0x07) << 8) | (nrx3 as u16);
         let denom = 2048u16.saturating_sub(x);
         if denom != 0 { 131072.0 / (denom as f32) } else { 0.0 }
     }
 
-    fn ch2_compute_duty(nr21: u8) -> u8 {
-       (nr21 >> 6) & 0x03
+    fn ch_compute_duty(nrx1: u8) -> u8 {
+       (nrx1 >> 6) & 0x03
     }
 
-    fn publish_ch2(&self) {
-        if self.ch2_active {
-            self.control.enabled.store(true, Ordering::Relaxed);
-            self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
-            self.control.amp_milli.store((self.ch2_amp * 1000.0) as u32, Ordering::Relaxed);
-            self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
+    fn publish_ch(control: &AudioControl, ch: &PulseChan) {
+        if ch.active {
+            control.enabled.store(true, Ordering::Relaxed);
+            control.freq_millihz.store((ch.freq_hz * 1000.0) as u32, Ordering::Relaxed);
+            control.amp_milli.store((ch.amp * 1000.0) as u32, Ordering::Relaxed);
+            control.duty.store(ch.duty as u32, Ordering::Relaxed);
         } else {
-            self.control.enabled.store(false, Ordering::Relaxed);
-            self.control.freq_millihz.store(0, Ordering::Relaxed);
-            self.control.amp_milli.store(0, Ordering::Relaxed);
-            self.control.duty.store(0, Ordering::Relaxed);
+            control.enabled.store(false, Ordering::Relaxed);
+            control.freq_millihz.store(0, Ordering::Relaxed);
+            control.amp_milli.store(0, Ordering::Relaxed);
+            control.duty.store(0, Ordering::Relaxed);
         }
     }
 
-    fn ch2_apply_live_updates(&mut self, nr21: u8, nr23: u8, nr24: u8, freq_changed: bool, duty_changed: bool) {
-       if freq_changed {
-            self.ch2_freq_hz = Self::ch2_compute_freq_hz(nr23, nr24);
-            self.control.freq_millihz.store((self.ch2_freq_hz * 1000.0) as u32, Ordering::Relaxed);
+    fn pulse_apply_live(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
+        let nr1 = mmu.audio_regs[regs.nr1];
+        let nr3 = mmu.audio_regs[regs.nr3];
+        let nr4 = mmu.audio_regs[regs.nr4];
+
+        if freq_changed {
+            ch.freq_hz= Self::ch_compute_freq_hz(nr3, nr4);
+            control.freq_millihz.store((ch.freq_hz* 1000.0) as u32, Ordering::Relaxed);
         }
         if duty_changed {
-            self.ch2_duty = Self::ch2_compute_duty(nr21);
-            self.control.duty.store(self.ch2_duty as u32, Ordering::Relaxed);
+            ch.duty = Self::ch_compute_duty(nr1);
+            control.duty.store(ch.duty as u32, Ordering::Relaxed);
         } 
     }
 
-    fn ch2_apply_trigger(&mut self, nr21: u8, nr22: u8, nr23: u8, nr24: u8) {
+    fn pulse_apply_trigger(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs,) {
         // calculate length timer 
-        let load = nr21 & 0x3F; // first 6 bits = Initial length timer
-        self.ch2_length = 64 - load;
-        self.ch2_length_enabled = (nr24 & 0x40) != 0; // Bit 6 -> length enable  
+        let nr1 = mmu.audio_regs[regs.nr1];
+        let nr2 = mmu.audio_regs[regs.nr2];
+        let nr3 = mmu.audio_regs[regs.nr3];
+        let nr4 = mmu.audio_regs[regs.nr4];
 
-        self.ch2_duty = Self::ch2_compute_duty(nr21);
-        self.ch2_freq_hz = Self::ch2_compute_freq_hz(nr23, nr24);
+        let load = nr1 & 0x3F; // first 6 bits = Initial length timer
+        ch.length = 64 - load as u8;
+        ch.length_enabled = (nr4 & 0x40) != 0; // Bit 6 -> length enable  
+
+        ch.duty = Self::ch_compute_duty(nr1);
+        ch.freq_hz= Self::ch_compute_freq_hz(nr3, nr4);
 
         // Envelope init
-        let initial = (nr22 >> 4) & 0x0F;
-        let dir_up = (nr22 & 0x08) != 0;
-        let period = nr22 & 0x07;
+        let initial = (nr2 >> 4) & 0x0F;
+        let dir_up = (nr2 & 0x08) != 0;
+        let period = nr2 & 0x07;
         
-        self.ch2_env_volume = initial;
-        self.ch2_env_dir = if dir_up { 1 } else { -1 };
-        self.ch2_env_period = period;
-        self.ch2_env_timer = period; // timer: in Hardware is loaded with 'period' if it is 0 no advance
+        ch.env_volume = initial as u8;
+        ch.env_dir = if dir_up { 1 } else { -1 };
+        ch.env_period = period as u8;
+        ch.env_timer = period as u8; // timer: in Hardware is loaded with 'period' if it is 0 no advance
 
         // Initial vol: NR22 bits 7..4 (0..15)
-        let dac_on = (nr22 & 0xF8) != 0;
-        self.ch2_amp = if dac_on { (self.ch2_env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
-        self.ch2_active = dac_on;
+        let dac_on = (nr2 & 0xF8) != 0;
+        ch.amp = if dac_on { (ch.env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
+        ch.active = dac_on;
 
-        self.publish_ch2();
+        Self::publish_ch(control, ch);
     }
 
-    fn ch2_force_off(&mut self) {
-        self.ch2_active = false;
-        self.ch2_amp = 0.0;
-        self.ch2_phase = 0.0;
-        self.publish_ch2();
+    fn pulse_force_off(control: &AudioControl, ch: &mut PulseChan) {
+        ch.active= false;
+        ch.amp = 0.0;
+        ch.phase = 0.0;
+        Self::publish_ch(control, ch);
     }
 
 }
