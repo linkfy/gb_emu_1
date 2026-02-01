@@ -100,9 +100,6 @@ impl APU {
                 self.ch2_len_tick();
             }
         }
-
-        let nr52 = mmu.audio_regs[NR::NR52 as usize];
-
         self.ch2_trigger(mmu);
         
 
@@ -112,10 +109,33 @@ impl APU {
         let nr52 = mmu.audio_regs[NR::NR52 as usize];
         let apu_on = (nr52 & 0x80) != 0;
 
+        if !apu_on {
+            // Master OFF -> silence
+            self.ch2_force_off();
+            return;
+        }
+
+
         let nr21 = mmu.audio_regs[NR::NR21 as usize]; // duty_length
         let nr22 = mmu.audio_regs[NR::NR22 as usize]; // envelope  (will use innitial volume at the moment)
         let nr23 = mmu.audio_regs[NR::NR23 as usize]; // freq_low
         let nr24 = mmu.audio_regs[NR::NR24 as usize]; // freq high + trigger
+
+        let dac_on = (nr22 & 0xF8) != 0;
+        // Dac off? channel off then
+        if !dac_on {
+            if self.ch2_active {
+                self.ch2_force_off();
+            }
+            // Clean status
+            self.prev_n21 = nr21;
+            self.prev_n23 = nr23;
+            self.prev_n24 = nr24;
+            // Clean trigger
+            mmu.audio_regs[NR::NR24 as usize] &= 0x7F; 
+            return;
+
+        }
 
         let trigger_now = (nr24 & 0x80) != 0;
         let trigger_edge = trigger_now && (self.prev_n24 & 0x80) == 0;
@@ -156,10 +176,7 @@ impl APU {
         if self.ch2_active && self.ch2_length_enabled && (self.ch2_length > 0) {
             self.ch2_length = self.ch2_length.wrapping_sub(1);
             if self.ch2_length == 0 {
-                self.ch2_length_enabled = false;
-                self.ch2_active = false;
-                self.ch2_amp = 0.0;
-                self.control.enabled.store(false, Ordering::Relaxed);
+                self.ch2_force_off();
             }
         }
     }
@@ -253,6 +270,13 @@ impl APU {
         self.ch2_amp = if dac_on { (self.ch2_env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
         self.ch2_active = dac_on;
 
+        self.publish_ch2();
+    }
+
+    fn ch2_force_off(&mut self) {
+        self.ch2_active = false;
+        self.ch2_amp = 0.0;
+        self.ch2_phase = 0.0;
         self.publish_ch2();
     }
 
