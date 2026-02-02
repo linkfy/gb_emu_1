@@ -62,6 +62,15 @@ struct PulseChan {
     env_dir: i8, // +1 / -1
     env_timer: u8, // countdown
 
+    sweep_period: u8, // NR10 Bit 6..4 
+    sweep_negate: bool, // NR10 bit 3
+    sweep_shift: u8, // NR10 bits 2..0
+    sweep_timer: u8, // Internal counter, at 0 recalculate
+    shadow_freq: u16, // Shadow frequency of 11 bits (0..2047)
+    sweep_enabled: bool,
+    sweep_neg_used: bool, 
+
+
     // for edge/live-updates (per channel)
     prev_1: u8,
     prev_3: u8,
@@ -113,13 +122,13 @@ impl APU {
         self.fs_counter = self.fs_counter.wrapping_add(tcycles);
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
-            Self::frame_sequencer_tick(&self.control, &mut self.fs_step, &mut self.ch1, &mut self.ch2);
+            Self::frame_sequencer_tick(mmu, &self.control, &mut self.fs_step, &mut self.ch1, &mut self.ch2);
             // timer length tick Updated every 256 Hz
             
         }
         
-        Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS);
-        Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
+        Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS); 
+        //Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
         Self::publish_mix(&self.control, &self.ch1, &self.ch2);
 
     }
@@ -181,7 +190,7 @@ impl APU {
         
     }
 
-    fn frame_sequencer_tick(control: &AudioControl, fs_step: &mut u8, ch1: &mut PulseChan, ch2: &mut PulseChan) {
+    fn frame_sequencer_tick(mmu: &mut MMU, control: &AudioControl, fs_step: &mut u8, ch1: &mut PulseChan, ch2: &mut PulseChan) {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
@@ -191,6 +200,10 @@ impl APU {
         if (step & 1) == 0 {
                 Self::ch_len_tick(control, ch1);
                 Self::ch_len_tick(control, ch2);
+        }
+
+        if step == 2 || step == 6 {
+            Self::pulse_sweep_tick(mmu, ch1);
         }
 
         if step == 7 {
@@ -235,6 +248,113 @@ impl APU {
             }
         }
 
+    }
+
+    fn ch_read_freq_11 (mmu: &mut MMU, regs: PulseRegs) -> u16 {
+        let nr3 = mmu.audio_regs[regs.nr3];
+        let nr4 = mmu.audio_regs[regs.nr4];
+        (((nr4 as u16) & 0x07) << 8) | (nr3 as u16)
+    }
+
+    fn ch_write_freq_11(mmu: &mut MMU, regs: PulseRegs, freq: u16) {
+        let f = freq & 0x7FF;
+        mmu.audio_regs[regs.nr3] = (f & 0x00FF) as u8;
+
+        let old = mmu.audio_regs[regs.nr4];
+        mmu.audio_regs[regs.nr4] = (old & 0xF8) | ((f >> 8) as u8 & 0x07);
+    }
+
+    fn ch1_sweep_reload_timer(ch: &mut PulseChan) {
+        ch.sweep_timer = if ch.sweep_period == 0 { 8 } else { ch.sweep_period };
+    }
+
+    fn ch1_sweep_calc(ch: &mut PulseChan) -> Option<u16> {
+        if ch.sweep_shift == 0 {
+            return Some(ch.shadow_freq);
+        } 
+        let delta = ch.shadow_freq >> ch.sweep_shift;
+        let new_freq = if ch.sweep_negate {
+            ch.sweep_neg_used = true;
+            ch.shadow_freq.wrapping_sub(delta)
+        } else {
+            ch.shadow_freq.wrapping_add(delta)
+        };
+        if new_freq > 0x07FF {
+            None
+        } else {
+            Some(new_freq)
+        }
+    }
+
+    fn ch1_sweep_trigger_init(mmu: &mut MMU, ch: &mut PulseChan) {
+        // Read NR10
+        let nr10 = mmu.audio_regs[NR::NR10 as usize];
+        ch.sweep_period = (nr10 >> 4) & 0x07;
+        ch.sweep_negate = (nr10 & 0x08) != 0;
+        ch.sweep_shift = nr10 & 0x07;
+
+        ch.shadow_freq = Self::ch_read_freq_11(mmu, PULSE_CH1_REGS);
+        ch.sweep_enabled = (ch.sweep_period != 0) || (ch.sweep_shift != 0);
+        ch.sweep_neg_used = false;
+        Self::ch1_sweep_reload_timer(ch);
+
+        // Overflow pre-check
+        if ch.sweep_shift != 0 {
+            if Self::ch1_sweep_calc(ch).is_none() {
+                ch.active = false;
+                ch.amp = 0.0;
+            }
+        }
+    }
+
+    fn pulse_sweep_tick(mmu: &mut MMU, ch1: &mut PulseChan) {
+        // Only for ch1
+        if !ch1.active || !ch1.sweep_enabled {
+            return;
+        }
+
+        // Clock sweep timer
+        if ch1.sweep_timer > 0 {
+            ch1.sweep_timer -=1;
+        }
+
+        if ch1.sweep_timer !=0 {
+            return;
+        }
+
+        // Reload timer
+        Self::ch1_sweep_reload_timer(ch1);
+        // If period is 0 hardware reloads, but the sweep unit not apply changes
+        // Keep minimal: only applu when period != 0
+        if ch1.sweep_period == 0 {
+            return;
+        }
+        // Calculate new freq
+        let new_freq = match Self::ch1_sweep_calc(ch1) {
+            Some(v) => v,
+            None => {
+                ch1.active = false;
+                ch1.amp = 0.0;
+                return;
+            }
+        };
+
+        // Apply when shift != 0
+        if ch1.sweep_shift != 0 {
+            ch1.shadow_freq = new_freq;
+            Self::ch_write_freq_11(mmu, PULSE_CH1_REGS, new_freq);
+
+            // Refresh cached Hz to avoid drift
+            let nr3 = mmu.audio_regs[PULSE_CH1_REGS.nr3];
+            let nr4 = mmu.audio_regs[PULSE_CH1_REGS.nr4];
+            ch1.freq_hz = Self::ch_compute_freq_hz(nr3, nr4);
+
+            // Second overflow check 
+            if Self::ch1_sweep_calc(ch1).is_none() {
+                ch1.active = false;
+                ch1.amp = 0.0;
+            }
+        }
     }
 
     fn ch_compute_freq_hz(nrx3: u8,  nrx4: u8) -> f32 {
@@ -317,6 +437,11 @@ impl APU {
         let dac_on = (nr2 & 0xF8) != 0;
         ch.amp = if dac_on { (ch.env_volume as f32) * 0.004} else { 0.0 }; // 0..0.06 aprox
         ch.active = dac_on;
+
+        // CH1 sweep init on trigger (NR10). For CH2 this is a no-op
+        if regs.nr1 == PULSE_CH1_REGS.nr1 {
+            Self::ch1_sweep_trigger_init(mmu, ch);
+        }
 
         // Publish AudioControl happens in publish_mix() only
     }
