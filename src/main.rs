@@ -276,7 +276,8 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
     let channels = supported.channels() as usize;
 
     // local status of oscillator (not shared)
-    let mut phase: f32 = 0.0;
+    let mut phase1: f32 = 0.0;
+    let mut phase2: f32 = 0.0;
 
     let err_fn = |e| eprintln!("audio error: {e}");
 
@@ -284,32 +285,55 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
         cpal::SampleFormat::F32 => device.build_output_stream(
             &supported.config(),
             move |out: &mut [f32], _| {
-                let enabled = ctrl.enabled.load(Ordering::Relaxed);
-                let freq = ctrl.freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0;
-                let amp = ctrl.amp_milli.load(Ordering::Relaxed) as f32 / 1000.0;
-                if !enabled || freq <= 0.0 {
-                    for s in out.iter_mut() {*s = 0.0; }
-                    return;
-                }
-                let sr = sample_rate as f32;
-                let period = sr / freq;
+                let ch1_on = ctrl.ch1_enabled.load(Ordering::Relaxed); 
+                let ch1_freq = ctrl.ch1_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
+                let ch1_amp = ctrl.ch1_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+                let ch1_duty = ctrl.ch1_duty.load(Ordering::Relaxed) as u8;
 
-                let duty = ctrl.duty.load(Ordering::Relaxed) as u8;
-                let duty_ratio = match duty & 0x03 {
-                    0 => 1.0 / 8.0, // 12.5%
-                    1 => 2.0 / 8.0, // 25%
-                    2 => 4.0 / 8.0, // 50%
-                    _=> 6.0 / 8.0, // 75%
+                let ch2_on = ctrl.ch2_enabled.load(Ordering::Relaxed); 
+                let ch2_freq = ctrl.ch2_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
+                let ch2_amp = ctrl.ch2_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+                let ch2_duty = ctrl.ch2_duty.load(Ordering::Relaxed) as u8; 
+
+                let sr = sample_rate as f32;
+                
+                let duty_ratio = |d: u8| -> f32 {
+                    match d & 0x03 {
+                        0 => 1.0 / 8.0, // 12.5%
+                        1 => 2.0 / 8.0, // 25%
+                        2 => 4.0 / 8.0, // 50%
+                        _=> 6.0 / 8.0, // 75%
+                    }
                 };
 
-                for frame in out.chunks_mut(channels) {
-                    phase += 1.0;
-                    if phase >= period {phase -= period;}
+                // precompute ratios
+                let ch1_dr = duty_ratio(ch1_duty);
+                let ch2_dr = duty_ratio(ch2_duty);
 
-                    // Before square wave always 50% duty
-                    //let v = if (phase / 0.5) < period  {amp} else {-amp};
-                    // Now square uses duty to decide 
-                    let v = if (phase / period) < duty_ratio {amp} else {-amp};
+                for frame in out.chunks_mut(channels) {
+                    let mut v1: f32 = 0.0;
+                    let mut v2: f32 = 0.0;
+
+                    if ch1_on && ch1_freq > 0.0 {
+                        let period1 = sr / ch1_freq;
+                        phase1 += 1.0;
+                        if phase1 >= period1 { phase1 -= period1; }
+                        v1 = if (phase1 / period1 ) < ch1_dr {ch1_amp} else {-ch1_amp};
+
+                    } else {
+                        phase1 = 0.0;
+                    }
+
+                    if ch2_on && ch2_freq > 0.0 {
+                        let period2 = sr / ch2_freq;
+                        phase2 += 1.0;
+                        if phase2 >= period2 { phase2 -= period2; }
+                        v2 = if (phase2 / period2 ) < ch2_dr {ch2_amp} else {-ch2_amp};
+
+                    } else {
+                        phase2 = 0.0;
+                    }
+                    let v = 0.5 * (v1 + v2);
 
                     // Duplicate to all channels (stereo)
                     for c in frame.iter_mut() {

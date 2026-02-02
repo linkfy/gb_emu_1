@@ -128,7 +128,7 @@ impl APU {
         }
         
         Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS); 
-        //Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
+        Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
         Self::publish_mix(&self.control, &self.ch1, &self.ch2);
 
     }
@@ -367,31 +367,27 @@ impl APU {
        (nrx1 >> 6) & 0x03
     }
 
-    fn publish_ch(control: &AudioControl, ch: &PulseChan) {
-        if ch.active {
-            control.enabled.store(true, Ordering::Relaxed);
-            control.freq_millihz.store((ch.freq_hz * 1000.0) as u32, Ordering::Relaxed);
-            control.amp_milli.store((ch.amp * 1000.0) as u32, Ordering::Relaxed);
-            control.duty.store(ch.duty as u32, Ordering::Relaxed);
+    fn publish_pulse(control: &AudioControl, ch: &PulseChan, is_ch1: bool) {
+        let enabled = ch.active;
+        let freq_millihz = (ch.freq_hz * 1000.0) as u32;
+        let amp_milli = (ch.amp * 1000.0) as u32;
+        let duty = ch.duty as u32;
+        if is_ch1 {
+            control.ch1_enabled.store(enabled, Ordering::Relaxed);
+            control.ch1_freq_millihz.store(if enabled { freq_millihz } else { 0 }, Ordering::Relaxed);
+            control.ch1_amp_milli.store(if enabled {amp_milli} else {0}, Ordering::Relaxed);
+            control.ch1_duty.store(duty, Ordering::Relaxed);
         } else {
-            control.enabled.store(false, Ordering::Relaxed);
-            control.freq_millihz.store(0, Ordering::Relaxed);
-            control.amp_milli.store(0, Ordering::Relaxed);
-            control.duty.store(0, Ordering::Relaxed);
+            control.ch2_enabled.store(enabled, Ordering::Relaxed);
+            control.ch2_freq_millihz.store(if enabled { freq_millihz } else { 0 }, Ordering::Relaxed);
+            control.ch2_amp_milli.store(if enabled {amp_milli} else {0}, Ordering::Relaxed);
+            control.ch2_duty.store(duty, Ordering::Relaxed);
         }
     }
 
     fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan) {
-        if ch1.active {
-            Self::publish_ch(control, ch1);
-        } else if ch2.active {
-            Self::publish_ch(control, ch2);
-        } else {
-            control.enabled.store(false, Ordering::Relaxed);
-            control.freq_millihz.store(0, Ordering::Relaxed);
-            control.amp_milli.store(0, Ordering::Relaxed);
-            control.duty.store(0, Ordering::Relaxed);    
-        }
+        Self::publish_pulse(control, ch1, true);
+        Self::publish_pulse(control, ch2, false);
     }
 
     fn pulse_apply_live(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
@@ -457,19 +453,29 @@ impl APU {
 
 #[derive(Clone)]
 pub struct AudioControl {
-    pub enabled: Arc<AtomicBool>,
-    pub freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
-    pub amp_milli: Arc<AtomicU32>,
-    pub duty: Arc<AtomicU32>,
+    pub ch1_enabled: Arc<AtomicBool>,
+    pub ch1_freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
+    pub ch1_amp_milli: Arc<AtomicU32>,
+    pub ch1_duty: Arc<AtomicU32>,
+
+    pub ch2_enabled: Arc<AtomicBool>,
+    pub ch2_freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
+    pub ch2_amp_milli: Arc<AtomicU32>,
+    pub ch2_duty: Arc<AtomicU32>,
 }
 
 impl AudioControl {
     pub fn new() -> Self {
         Self {
-            enabled: Arc::new(AtomicBool::new(false)),
-            freq_millihz: Arc::new(AtomicU32::new(440_000)),
-            amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
-            duty: Arc::new(AtomicU32::new(2)),
+            ch1_enabled: Arc::new(AtomicBool::new(false)),
+            ch1_freq_millihz: Arc::new(AtomicU32::new(440_000)),
+            ch1_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+            ch1_duty: Arc::new(AtomicU32::new(2)),
+
+            ch2_enabled: Arc::new(AtomicBool::new(false)),
+            ch2_freq_millihz: Arc::new(AtomicU32::new(440_000)),
+            ch2_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+            ch2_duty: Arc::new(AtomicU32::new(2)),
         }
     }
 }
