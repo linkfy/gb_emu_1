@@ -1,4 +1,6 @@
 //http://marc.rawer.de/Gameboy/Docs/GBCPUman.pdf
+// gameboyprogrammingmanual.pdf
+
 mod cpu;
 mod memory;
 mod rom;
@@ -278,6 +280,7 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
     // local status of oscillator (not shared)
     let mut phase1: f32 = 0.0;
     let mut phase2: f32 = 0.0;
+    let mut phase3: f32 = 0.0;
 
     let err_fn = |e| eprintln!("audio error: {e}");
 
@@ -295,6 +298,10 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                 let ch2_amp = ctrl.ch2_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
                 let ch2_duty = ctrl.ch2_duty.load(Ordering::Relaxed) as u8; 
 
+                let ch3_on = ctrl.ch3_enabled.load(Ordering::Relaxed); 
+                let ch3_freq = ctrl.ch3_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
+                let ch3_amp = ctrl.ch3_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+
                 let sr = sample_rate as f32;
                 
                 let duty_ratio = |d: u8| -> f32 {
@@ -309,10 +316,12 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                 // precompute ratios
                 let ch1_dr = duty_ratio(ch1_duty);
                 let ch2_dr = duty_ratio(ch2_duty);
+                
 
                 for frame in out.chunks_mut(channels) {
                     let mut v1: f32 = 0.0;
                     let mut v2: f32 = 0.0;
+                    let mut v3: f32 = 0.0;
 
                     if ch1_on && ch1_freq > 0.0 {
                         let period1 = sr / ch1_freq;
@@ -333,7 +342,18 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     } else {
                         phase2 = 0.0;
                     }
-                    let v = 0.5 * (v1 + v2);
+
+                    if ch3_on && ch3_freq > 0.0 {
+                        let period3 = sr / ch3_freq;
+                        phase3 += 1.0;
+                        if phase3 >= period3 { phase3 -= period3; }
+                        let t = phase3 / period3; // 0..1
+                        v3 = (2.0 * t - 1.0) * ch3_amp; // -amp ... +amp 
+
+                    } else {
+                        //phase3 = 0.0;
+                    }
+                    let v = (v1 + v2 + v3) * 0.3;
 
                     // Duplicate to all channels (stereo)
                     for c in frame.iter_mut() {
