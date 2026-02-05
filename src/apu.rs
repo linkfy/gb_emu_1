@@ -1,5 +1,5 @@
 use core::panic;
-use std::sync::{Arc, atomic::{AtomicBool, AtomicU32, Ordering}};
+use std::sync::{Arc, atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering}};
 
 use crate::{apu, memory::MMU};
 
@@ -226,6 +226,9 @@ impl APU {
 
         let trigger_now = (nr34 & 0x80) != 0;
         if trigger_now {
+            for i in 0..16 {
+                control.ch3_wave[i].store(mmu.audio_regs[WAVE_START + i], Ordering::Relaxed);
+            }
             ch.active = true;
             // Clean trigger
             mmu.audio_regs[NR::NR34 as usize] &= 0x7F;
@@ -464,8 +467,8 @@ impl APU {
     }
 
     fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan, ch3: &PulseChan) {
-        Self::publish_pulse(control, ch1, 1);
-        Self::publish_pulse(control, ch2, 2);
+        //Self::publish_pulse(control, ch1, 1);
+        //Self::publish_pulse(control, ch2, 2);
         Self::publish_pulse(control, ch3, 3);
     }
 
@@ -545,6 +548,7 @@ pub struct AudioControl {
     pub ch3_enabled: Arc<AtomicBool>,
     pub ch3_freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
     pub ch3_amp_milli: Arc<AtomicU32>,
+    pub ch3_wave: Arc<[AtomicU8; 16]>,
 }
 
 impl AudioControl {
@@ -563,6 +567,7 @@ impl AudioControl {
             ch3_enabled: Arc::new(AtomicBool::new(false)),
             ch3_freq_millihz: Arc::new(AtomicU32::new(440_000)),
             ch3_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+            ch3_wave: Arc::new(std::array::from_fn(|_| AtomicU8::new(0))),
         }
     }
 }

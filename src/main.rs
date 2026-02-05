@@ -14,6 +14,7 @@ use std::io::{self, Read};
 use std::path::{Path};
 use std::time::{Duration, Instant};
 use std::{sync::atomic::Ordering};
+use cpal::Sample;
 use cpal::traits::StreamTrait;
 use cpal::{SampleRate, traits::{DeviceTrait, HostTrait}};
 
@@ -344,14 +345,22 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     }
 
                     if ch3_on && ch3_freq > 0.0 {
-                        let period3 = sr / ch3_freq;
-                        phase3 += 1.0;
-                        if phase3 >= period3 { phase3 -= period3; }
-                        let t = phase3 / period3; // 0..1
-                        v3 = (2.0 * t - 1.0) * ch3_amp; // -amp ... +amp 
+                        let step = (ch3_freq * 32.0) / sr;
+                        phase3 += step;
+                        if phase3 >= 32.0 {
+                            phase3 -= 32.0 * (phase3 / 32.0).floor();
+                        }
+                        
+                        let idx = (phase3 as usize) & 31;
+                        let byte = ctrl.ch3_wave[idx/2].load(Ordering::Relaxed);
+                        // idx 0 = nibble high, 1 low, etc
+                        let nibble = if (idx & 1) == 0 { (byte >> 4) & 0x0F} else {byte & 0x0F};
+                        // 0..15 -> -1..+1
+                        let sample = (nibble as f32 / 15.0) * 2.0 -1.0;
+                        v3 = sample * ch3_amp;
 
                     } else {
-                        //phase3 = 0.0;
+                        phase3 = 0.0;
                     }
                     let v = (v1 + v2 + v3) * 0.3;
 
