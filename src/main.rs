@@ -271,12 +271,14 @@ fn blit_tiles_from_vram(mmu: &MMU, buffer: &mut [u32], width: usize, height: usi
 
 
 pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
+    // TODO: Apply nr51 panning on all channels
     let host = cpal::default_host();
     let device = host.default_output_device().expect("No output device");
 
     let supported = device.default_output_config().expect("No default output config");
     let sample_rate = supported.sample_rate();
     let channels = supported.channels() as usize;
+    let mut ch3_last_trigger_seq = ctrl.ch3_trigger_seq.load(Ordering::Relaxed);
 
     // local status of oscillator (not shared)
     let mut phase1: f32 = 0.0;
@@ -298,10 +300,8 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                 let ch2_freq = ctrl.ch2_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
                 let ch2_amp = ctrl.ch2_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
                 let ch2_duty = ctrl.ch2_duty.load(Ordering::Relaxed) as u8; 
-
-                let ch3_on = ctrl.ch3_enabled.load(Ordering::Relaxed); 
-                let ch3_freq = ctrl.ch3_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
-                let ch3_amp = ctrl.ch3_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+                
+                let sound_panning_nr51 = ctrl.sound_panning_nr51.load(Ordering::Relaxed) as u8; 
 
                 let sr = sample_rate as f32;
                 
@@ -324,6 +324,12 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     let mut v2: f32 = 0.0;
                     let mut v3: f32 = 0.0;
 
+
+                    let ch3_on = ctrl.ch3_enabled.load(Ordering::Relaxed); 
+                    let ch3_freq = ctrl.ch3_freq_millihz.load(Ordering::Relaxed) as f32 / 1000.0; 
+                    let ch3_amp = ctrl.ch3_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+                    
+
                     if ch1_on && ch1_freq > 0.0 {
                         let period1 = sr / ch1_freq;
                         phase1 += 1.0;
@@ -343,14 +349,13 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     } else {
                         phase2 = 0.0;
                     }
-
+                    let ch3_current_trigger_seq = ctrl.ch3_trigger_seq.load(Ordering::Relaxed);
+                    if ch3_current_trigger_seq != ch3_last_trigger_seq {
+                        ch3_last_trigger_seq = ch3_current_trigger_seq;
+                        phase3 = 0.0; 
+                    }
+                    
                     if ch3_on && ch3_freq > 0.0 {
-                        let step = (ch3_freq * 32.0) / sr;
-                        phase3 += step;
-                        if phase3 >= 32.0 {
-                            phase3 -= 32.0 * (phase3 / 32.0).floor();
-                        }
-                        
                         let idx = (phase3 as usize) & 31;
                         let byte = ctrl.ch3_wave[idx/2].load(Ordering::Relaxed);
                         // idx 0 = nibble high, 1 low, etc
@@ -358,6 +363,17 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                         // 0..15 -> -1..+1
                         let sample = (nibble as f32 / 15.0) * 2.0 -1.0;
                         v3 = sample * ch3_amp;
+                        // Apply sound panning:
+                        let ch3_routed = (sound_panning_nr51 & (1 << 2) | (1 << 6)) != 0;
+                        if !ch3_routed {
+                            v3 = 0.0;
+                        }
+
+                        if phase3 >= 32.0 {
+                            phase3 -= 32.0 * (phase3 / 32.0).floor();
+                        }
+                        let step = (ch3_freq * 32.0) / sr;
+                        phase3 += step;
 
                     } else {
                         phase3 = 0.0;

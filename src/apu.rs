@@ -54,7 +54,7 @@ struct PulseChan {
     freq_hz: f32,
     amp: f32,
 
-    length: u8,
+    length: u16,
     length_enabled: bool,
 
     duty: u8, // 0..3
@@ -140,6 +140,8 @@ impl APU {
         Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS); 
         Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
         Self::wave3_tick(&self.control, mmu, &mut self.ch3);
+
+        self.control.sound_panning_nr51.store(mmu.audio_regs[NR::NR51 as usize], Ordering::Relaxed);
         Self::publish_mix(&self.control, &self.ch1, &self.ch2, &self.ch3);
 
     }
@@ -207,34 +209,50 @@ impl APU {
         if !apu_on {
             ch.active = false;
             ch.amp = 0.0;
+            mmu.audio_regs[NR::NR52 as usize] &= !(1 << 2); // CH3 Disable
             control.ch3_enabled.store(false, Ordering::Relaxed);
             return;
         }
 
         let nr30 = mmu.audio_regs[NR::NR30 as usize];
-        let dac_on = (nr30 & 0x80) != 0;
-        if !dac_on {
-            ch.active = false;
-            ch.amp = 0.0;
-            control.ch3_enabled.store(false, Ordering::Relaxed); 
-            return;
-        }
-
+        let nr31 = mmu.audio_regs[NR::NR31 as usize];
         let nr32 = mmu.audio_regs[NR::NR32 as usize];
         let nr33 = mmu.audio_regs[NR::NR33 as usize];
         let nr34 = mmu.audio_regs[NR::NR34 as usize];
 
+        
+
+        let dac_on = (nr30 & 0x80) != 0;
+        if !dac_on {
+            ch.active = false;
+            ch.amp = 0.0;
+            mmu.audio_regs[NR::NR52 as usize] &= !(1 << 2); // CH3 Disable
+            control.ch3_enabled.store(false, Ordering::Relaxed); 
+            return;
+        }
+        
+
         let trigger_now = (nr34 & 0x80) != 0;
-        if trigger_now {
+        let trigger_edge = trigger_now && (ch.prev_4 & 0x80) == 0;
+        if trigger_edge {
             for i in 0..16 {
                 control.ch3_wave[i].store(mmu.audio_regs[WAVE_START + i], Ordering::Relaxed);
             }
+            
+            ch.length = 256u16.wrapping_sub(nr31 as u16);
+            ch.phase = 0.0;
             ch.active = true;
             // Clean trigger
             mmu.audio_regs[NR::NR34 as usize] &= 0x7F;
+            // Increment trigger sequencer
+            control.ch3_trigger_seq.fetch_add(1, Ordering::Relaxed);
         }
 
+        ch.length_enabled = (nr34 & 0x40) != 0;
+        ch.prev_4 = nr34;
+
         if !ch.active {
+            mmu.audio_regs[NR::NR52 as usize] &= !(1 << 2); // CH3 Disable
             control.ch3_enabled.store(false, Ordering::Relaxed);
             return;
         }
@@ -245,13 +263,20 @@ impl APU {
         // Volume CH3: NR32 bits 6..5  (00,01,10,11) -> (0%, 100%, 50%, 25%)
         let level = (nr32 >> 5) & 0x03;
         let base = 0.06_f32; // Same as other channels
+        if level == 0 {
+            ch.active = false;
+            ch.amp = 0.0;
+            mmu.audio_regs[NR::NR52 as usize] &= !(1 << 2); // CR3 Disable
+            control.ch3_enabled.store(false, Ordering::Relaxed);
+            return;
+        }
         ch.amp = match level {
             0 => 0.0,
             1 => base,
             2 => base * 0.5,
             _ => base * 0.25,
         };
-
+        mmu.audio_regs[NR::NR52 as usize] |= (1 << 2); // CH3 enable
         // Publish
         control.ch3_enabled.store(true, Ordering::Relaxed);
         control.ch3_freq_millihz.store((ch.freq_hz * 1000.0) as u32 , Ordering::Relaxed);
@@ -495,7 +520,7 @@ impl APU {
         let nr4 = mmu.audio_regs[regs.nr4];
 
         let load = nr1 & 0x3F; // first 6 bits = Initial length timer
-        ch.length = 64 - load as u8;
+        ch.length = 64 - load as u16;
         ch.length_enabled = (nr4 & 0x40) != 0; // Bit 6 -> length enable  
 
         ch.duty = Self::ch_compute_duty(nr1);
@@ -549,6 +574,9 @@ pub struct AudioControl {
     pub ch3_freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
     pub ch3_amp_milli: Arc<AtomicU32>,
     pub ch3_wave: Arc<[AtomicU8; 16]>,
+    pub ch3_trigger_seq: Arc<AtomicU32>,
+
+    pub sound_panning_nr51: Arc<AtomicU8>,
 }
 
 impl AudioControl {
@@ -568,6 +596,9 @@ impl AudioControl {
             ch3_freq_millihz: Arc::new(AtomicU32::new(440_000)),
             ch3_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
             ch3_wave: Arc::new(std::array::from_fn(|_| AtomicU8::new(0))),
+            ch3_trigger_seq: Arc::new(AtomicU32::new(0)), // 0
+            
+            sound_panning_nr51: Arc::new(AtomicU8::new(0)),
         }
     }
 }
