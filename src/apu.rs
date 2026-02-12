@@ -492,8 +492,9 @@ impl APU {
     }
 
     fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan, ch3: &PulseChan) {
-        //Self::publish_pulse(control, ch1, 1);
-        //Self::publish_pulse(control, ch2, 2);
+        // Decide enabled channels
+        Self::publish_pulse(control, ch1, 1);
+        Self::publish_pulse(control, ch2, 2);
         Self::publish_pulse(control, ch3, 3);
     }
 

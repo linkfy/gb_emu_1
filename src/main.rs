@@ -364,7 +364,7 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                         let sample = (nibble as f32 / 15.0) * 2.0 -1.0;
                         v3 = sample * ch3_amp;
                         // Apply sound panning:
-                        let ch3_routed = (sound_panning_nr51 & (1 << 2) | (1 << 6)) != 0;
+                        let ch3_routed = sound_panning_nr51 & ((1 << 2) | (1 << 6)) != 0;
                         if !ch3_routed {
                             v3 = 0.0;
                         }
