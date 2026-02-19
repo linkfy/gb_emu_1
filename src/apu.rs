@@ -16,6 +16,7 @@ pub struct APU {
     ch1: PulseChan,
     ch2: PulseChan,
     ch3: PulseChan,
+    ch4: NoiseChan,
 }
 
 #[repr(usize)]
@@ -78,6 +79,19 @@ struct PulseChan {
     prev_3: u8,
     prev_4: u8,
 }
+#[derive(Default)]
+struct NoiseChan {
+    active: bool,
+    lfsr: u16,
+    env_volume: u8, // 0..15 
+    env_period: u8, // 0..7 / Optional POC
+    env_dir: i8, // +1 / -1 /Optional POC
+    env_timer: u8,
+    length: u8,
+    length_enabled: bool, // Optinal POC
+    timer_t: u32, // Acumulator of t-cycles for NR43
+    sample: f32, // -1.0 / +1.0
+}
 
 #[derive(Clone, Copy)]
 struct PulseRegs {
@@ -119,6 +133,7 @@ impl APU {
             ch1: PulseChan::default(),
             ch2: PulseChan::default(),
             ch3: PulseChan::default(),
+            ch4: NoiseChan::default(),
 
         }
     }
@@ -132,7 +147,7 @@ impl APU {
         self.fs_counter = self.fs_counter.wrapping_add(tcycles);
         while self.fs_counter >= FS_PERIOD_T {
             self.fs_counter -= FS_PERIOD_T;
-            Self::frame_sequencer_tick(mmu, &self.control, &mut self.fs_step, &mut self.ch1, &mut self.ch2, &mut self.ch3);
+            Self::frame_sequencer_tick(mmu, &self.control, &mut self.fs_step, &mut self.ch1, &mut self.ch2, &mut self.ch3, &mut self.ch4);
             // timer length tick Updated every 256 Hz
             
         }
@@ -140,13 +155,14 @@ impl APU {
         Self::pulse_tick(&self.control, mmu, &mut self.ch1, PULSE_CH1_REGS); 
         Self::pulse_tick(&self.control, mmu, &mut self.ch2, PULSE_CH2_REGS);
         Self::wave3_tick(&self.control, mmu, &mut self.ch3);
+        Self::noise_tick(&self.control, mmu, &mut self.ch4);
 
         self.control.sound_panning_nr51.store(mmu.audio_regs[NR::NR51 as usize], Ordering::Relaxed);
-        Self::publish_mix(&self.control, &self.ch1, &self.ch2, &self.ch3);
+        Self::publish_mix(&self.control, &self.ch1, &self.ch2, &self.ch3, &self.ch4);
 
     }
 
-       fn pulse_tick(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs) {
+    fn pulse_tick(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs) {
         let nr52 = mmu.audio_regs[NR::NR52 as usize];
         let apu_on = (nr52 & 0x80) != 0;
 
@@ -285,7 +301,114 @@ impl APU {
 
     }
 
-    fn frame_sequencer_tick(mmu: &mut MMU, control: &AudioControl, fs_step: &mut u8, ch1: &mut PulseChan, ch2: &mut PulseChan, ch3: &mut PulseChan) {
+    fn noise_tick(control: &AudioControl, mmu: &mut MMU, ch: &mut NoiseChan) {
+        // Detect ch4 enabled
+        let nr52 = mmu.audio_regs[NR::NR52 as usize];
+        let apu_on = (nr52 & 0x80) != 0;
+        if !apu_on {
+            ch.active = false;
+            ch.env_volume = 0;
+            ch.sample = 0.0;
+            mmu.audio_regs[NR::NR52 as usize] &= !(1 << 3); // CH4 Disable
+            return;
+        }
+
+        let nr41 = mmu.audio_regs[NR::NR41 as usize];
+        let nr42 = mmu.audio_regs[NR::NR42 as usize];
+        let nr43 = mmu.audio_regs[NR::NR43 as usize];
+        let nr44 = mmu.audio_regs[NR::NR44 as usize];
+        control.ch4_nr43.store(nr43, Ordering::Relaxed);
+
+        // DAc off => channel off -> sweep space
+        if (nr42 & 0xF8) == 0 {
+            ch.active = false;
+            ch.env_volume = 0;
+            ch.sample = 0.0;
+            mmu.audio_regs[NR::NR52 as usize] &= !(1<<3);
+            mmu.audio_regs[NR::NR44 as usize] &= 0x7F; // Trigger off
+            return;
+
+        }
+
+        let trigger = (nr44 & 0b1000_0000) >> 7;
+        let length_enable = (nr44 & 0b0100_0000) >> 6;
+        let initial_vol = (nr42 & 0b1111_0000) >> 4;
+        let env_dir = if ((nr42 & 0b0000_1000) >> 3) == 0 {-1} else {1};
+        let env_period = nr42 & 0x07;
+        let load = nr41 & 0b0011_1111;
+        ch.length_enabled = length_enable != 0;
+        if trigger != 0 {
+            // Activate channel
+            ch.active = true;
+            // Length timer NR41 actions
+            // ..
+            // Reset Lfsr
+            ch.lfsr = 0x7FFF;
+            ch.env_volume = initial_vol;
+            // Env timer is reset
+            ch.env_period = env_period;
+            ch.env_dir = env_dir;
+            
+            // Interna;=l counter for noise
+            ch.timer_t = 0;
+            ch.env_timer = if ch.env_period == 0 { 8 } else {ch.env_period};  
+            ch.length = 64 - load; // 64: CH4 has 6 bits (0..63)
+            
+            control.ch4_trigger_seq.fetch_add(1, Ordering::Relaxed);
+            mmu.audio_regs[NR::NR44 as usize] &= 0x7F;// Consume trigger
+        }
+
+        if !ch.active {
+            mmu.audio_regs[NR::NR52 as usize] &= !(1<<3);
+            return;
+        } 
+
+        // output: invert bit0
+        ch.sample = if(ch.lfsr & 1) == 0 { 1.0 } else { -1.0 };
+        mmu.audio_regs[NR::NR52 as usize] |= 1 << 3;
+
+
+
+        
+    }
+
+    fn noise_envelope_tick(ch: &mut NoiseChan) {
+        if !ch.active {
+            return;
+        }
+
+        if ch.env_period == 0 {
+            return; // No sweep in volume
+        }
+
+        ch.env_timer = ch.env_timer.saturating_sub(1);
+        if ch.env_timer == 0 {
+            ch.env_timer = ch.env_period;
+
+            let next = ch.env_volume as i16 + ch.env_dir as i16;
+            if(0..=15).contains(&next) {
+                ch.env_volume = next as u8;
+            }
+        }
+    }
+
+    fn noise_length_tick(ch: &mut NoiseChan) {
+        if ch.active && ch.length_enabled && ch.length > 0 {
+            ch.length -=1;
+            if ch.length == 0 {
+                ch.active = false;
+            }
+        }
+    }
+
+    fn frame_sequencer_tick(
+        mmu: &mut MMU, 
+        control: &AudioControl, 
+        fs_step: &mut u8, 
+        ch1: &mut PulseChan, 
+        ch2: &mut PulseChan, 
+        ch3: &mut PulseChan, 
+        ch4: &mut NoiseChan) {
         // Ticks % 8 -> Envelope sweep
         // Ticks % 2 -> Sound length
         // Ticks % 4 -> CH1 freq sweep
@@ -296,6 +419,7 @@ impl APU {
                 Self::ch_len_tick(control, ch1);
                 Self::ch_len_tick(control, ch2);
                 Self::ch_len_tick(control, ch3);
+                Self::noise_length_tick(ch4);
         }
 
         if step == 2 || step == 6 {
@@ -305,6 +429,7 @@ impl APU {
         if step == 7 {
             Self::pulse_envelope_tick(ch1);
             Self::pulse_envelope_tick(ch2);
+            Self::noise_envelope_tick(ch4);
         }
 
         *fs_step = (step + 1) & 7;
@@ -490,12 +615,26 @@ impl APU {
             control.ch3_amp_milli.store(if enabled {amp_milli} else {0}, Ordering::Relaxed);
         }
     }
+    fn publish_noise(control: &AudioControl, ch: &NoiseChan) {
+        let enabled = ch.active;
+        let amp = (ch.env_volume as f32) * 0.004; // same scaling as pulse
+        let amp_milli = (amp * 1000.0) as u32;
+        let sample_milli = (ch.sample * 1000.0 + 1000.0).clamp(0.0, 2000.0) as u32;
 
-    fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan, ch3: &PulseChan) {
+        control.ch4_enabled.store(enabled, Ordering::Relaxed);
+        control.ch4_amp_milli.store(if enabled { amp_milli } else { 0 },  Ordering::Relaxed);
+        control.ch4_sample_milli.store(if enabled { sample_milli } else { 1000 }, Ordering::Release);
+        control.ch4_freq_millihz.store(0, Ordering::Release);
+    }
+
+
+    fn publish_mix(control: &AudioControl, ch1: &PulseChan, ch2: &PulseChan, ch3: &PulseChan, ch4: &NoiseChan) {
         // Decide enabled channels
         Self::publish_pulse(control, ch1, 1);
         Self::publish_pulse(control, ch2, 2);
         Self::publish_pulse(control, ch3, 3);
+        Self::publish_noise(control, ch4);
+        
     }
 
     fn pulse_apply_live(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
@@ -577,6 +716,13 @@ pub struct AudioControl {
     pub ch3_wave: Arc<[AtomicU8; 16]>,
     pub ch3_trigger_seq: Arc<AtomicU32>,
 
+    pub ch4_enabled: Arc<AtomicBool>,
+    pub ch4_freq_millihz: Arc<AtomicU32>, // 440_000 = 440Hz
+    pub ch4_amp_milli: Arc<AtomicU32>,
+    pub ch4_sample_milli: Arc<AtomicU32>,
+    pub ch4_trigger_seq: Arc<AtomicU32>,
+    pub ch4_nr43: Arc<AtomicU8>,
+
     pub sound_panning_nr51: Arc<AtomicU8>,
 }
 
@@ -598,6 +744,15 @@ impl AudioControl {
             ch3_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
             ch3_wave: Arc::new(std::array::from_fn(|_| AtomicU8::new(0))),
             ch3_trigger_seq: Arc::new(AtomicU32::new(0)), // 0
+            
+            ch4_enabled: Arc::new(AtomicBool::new(false)),
+            ch4_freq_millihz: Arc::new(AtomicU32::new(440_000)),
+            ch4_amp_milli: Arc::new(AtomicU32::new(60)), // 0.06
+            ch4_sample_milli: Arc::new(AtomicU32::new(1000)), // 0.06
+            ch4_trigger_seq: Arc::new(AtomicU32::new(0)), // 0
+            ch4_nr43: Arc::new(AtomicU8::new(0)), // 0
+
+
             
             sound_panning_nr51: Arc::new(AtomicU8::new(0)),
         }

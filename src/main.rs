@@ -285,6 +285,13 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
     let mut phase2: f32 = 0.0;
     let mut phase3: f32 = 0.0;
 
+
+    let mut lfsr4: u16 = 0x7FFF;
+    let mut timer4_t: f32 = 0.0;
+    let mut ch4_last_trigger_seq = ctrl.ch4_trigger_seq.load(Ordering::Relaxed);
+
+
+
     let err_fn = |e| eprintln!("audio error: {e}");
 
     let stream = match supported.sample_format() {
@@ -378,7 +385,50 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     } else {
                         phase3 = 0.0;
                     }
-                    let v = (v1 + v2 + v3) * 0.3;
+
+
+                    let ch4_on = ctrl.ch4_enabled.load(Ordering::Relaxed);
+                    let ch4_amp = ctrl.ch4_amp_milli.load(Ordering::Relaxed) as f32 / 1000.0; 
+                    let ch4_nr43 = ctrl.ch4_nr43.load(Ordering::Relaxed);
+                    let ch4_trigger_seq = ctrl.ch4_trigger_seq.load(Ordering::Relaxed);
+
+                    if ch4_trigger_seq != ch4_last_trigger_seq {
+                        ch4_last_trigger_seq = ch4_trigger_seq;
+                        lfsr4 = 0x7FFF;
+                        timer4_t = 0.0;
+                    }
+                    
+                    let mut v4 = 0.0;
+                    if ch4_on {
+                        let divisors: [u32; 8] = [8, 16, 32, 48, 64, 80, 96, 112];
+                        let div_code = (ch4_nr43 & 0x7) as usize; // Clock divider
+                        let shift = ((ch4_nr43 >> 4) & 0x0F) as u32;
+                        let period_t = (divisors[div_code] << shift) as f32; // t-cycles x tick LFSR (POC probe of concept)
+                        let width_mode_7 = (ch4_nr43 & 0x08) != 0; 
+                        
+                        let tcycles_per_sample = 4_194_304.0 / sr;
+
+                        timer4_t += tcycles_per_sample;
+                        while period_t > 0.0 && timer4_t >= period_t {
+                            timer4_t -= period_t;
+                            // One shift per tick
+                            let xor = (lfsr4 & 1) ^ ((lfsr4>>1) & 1);
+                            lfsr4 = lfsr4 >> 1;
+                            lfsr4 |= xor << 14; // Bit 14 (MSB 15-bit element)
+
+                            if width_mode_7 {
+                                
+                                // Clear bit 7 and Bit 15 copies to bit 7
+                                lfsr4 = (lfsr4 & !(1<<6)) |  (xor << 6);
+                            }
+                        }
+                        let noise = if (lfsr4 & 1) == 0 { 1.0 } else { -1.0 };
+                        v4 = noise * ch4_amp;
+                    }
+
+                    //let v3 = 0.0; // TODO FOR TEST later delete this
+                    let v = (v1 + v2 + v3 + v4) * 0.25;
+                    
 
                     // Duplicate to all channels (stereo)
                     for c in frame.iter_mut() {
