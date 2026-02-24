@@ -161,7 +161,7 @@ impl PPU {
     }
 
     
-    fn render_bg_line(&mut self, mmu: &MMU) {
+    fn render_bg_line(&mut self, mmu: &mut MMU) {
         // Is LCD off? do not draw
         if (mmu.lcdc & 0x80) == 0 {
             self.win_line_counter = 0;
@@ -228,7 +228,7 @@ impl PPU {
         }
     }
 
-    fn render_window_line(&mut self, mmu: &MMU) {
+    fn render_window_line(&mut self, mmu: &mut MMU) {
         // LCD Off: no draw
         if(mmu.lcdc & 0x80) == 0{
             self.win_line_counter = 0;
@@ -317,7 +317,7 @@ impl PPU {
     }
 
 
-    fn render_sprites_line(&mut self, mmu: &MMU) {
+    fn render_sprites_line(&mut self, mmu: &mut MMU) {
         if(mmu.lcdc & 0b0000_0010) == 0 { // Bit 1 = obj enable
             return; // Sprites disabled
         }

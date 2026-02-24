@@ -1,5 +1,6 @@
 use core::panic;
 use crate::{input::JoypadState, rom::ROM};
+use std::{os::macos::raw::stat, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, Debug)]
 struct Mbc1State {
@@ -15,14 +16,18 @@ struct Mbc3State {
     rom_bank: u8,
     ram_or_rtc_sel: u8, // 0..0x7 => RAM BANK | 0x8..0xC => RTC Register 
     
-    // RTC clock: TODO
     latch_prev: u8, // Detect latch 0->1 on 0x6000..=0x7FFF
-    //rtc_regs: [u8; 5], //08-0C => secs, mins, hours, day_low, day_high + flags
-    //rtc_latched: [u8; 5], // Snapshot of regs when latch
-    //rtc_latch_active: bool,
-    
+    rtc_regs: [u8; 5], //08-0C => secs, mins, hours, day_low, day_high + flags
+    rtc_latched: [u8; 5], // Snapshot of regs when latch
+    last_host_unix: u64, // Timestamp to update time  
 
 }
+
+pub struct RtcSnapshot {
+    pub regs: [u8; 5],
+    pub last_host_unix: u64,
+}
+
 
 impl Default for Mbc1State {
     fn default() -> Self {
@@ -34,6 +39,7 @@ impl Default for Mbc1State {
         }
     }
 }
+
 impl Default for Mbc3State {
     fn default() -> Self {
         Self {
@@ -41,8 +47,81 @@ impl Default for Mbc3State {
             rom_bank: 1,
             ram_or_rtc_sel: 0,
             latch_prev: 0,
+            rtc_regs: [0; 5],
+            rtc_latched: [0; 5],
+            last_host_unix: an_hour_ago_unix_secs(),
         }
     }
+}
+
+enum RtcReg {
+    Seconds = 0,
+    Minutes = 1,
+    Hours = 2,
+    DayLow = 3,
+    DayHigh = 4,
+}
+
+fn an_hour_ago_unix_secs() -> u64 {
+    let now = SystemTime::now();
+    let one_hour = Duration::from_secs(3600); // 60s * 60m
+
+    now.checked_sub(one_hour)
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn now_unix_secs() -> u64 {
+   SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+fn advance_rtc(state: &mut Mbc3State) {
+    let now = now_unix_secs();
+    if now <= state.last_host_unix {
+        return;
+    }
+
+    let halt = (state.rtc_regs[RtcReg::DayHigh as usize] & 0x40) != 0;
+    if halt {
+        state.last_host_unix = now;
+        return;
+    }
+    let mut delta = now - state.last_host_unix;
+    state.last_host_unix = now;
+    
+    while delta > 0 {
+        delta -= 1;
+
+        // seconds
+        state.rtc_regs[RtcReg::Seconds as usize] += 1;
+        if state.rtc_regs[RtcReg::Seconds as usize] < 60 { continue ;}
+        state.rtc_regs[RtcReg::Seconds as usize] = 0;
+
+        // Minutes
+        state.rtc_regs[RtcReg::Minutes as usize] += 1;
+        if state.rtc_regs[RtcReg::Minutes as usize] < 60 { continue ;}
+        state.rtc_regs[RtcReg::Minutes as usize] = 0;
+
+        // Hours
+         state.rtc_regs[RtcReg::Hours as usize] += 1;
+        if state.rtc_regs[RtcReg::Hours as usize] < 24 { continue ;}
+        state.rtc_regs[RtcReg::Hours as usize] = 0;
+
+        // Days
+        let day = ((state.rtc_regs[RtcReg::DayHigh as usize] as u16 & 0x01) << 8) | state.rtc_regs[RtcReg::DayLow as usize] as u16;
+        let mut new_day = day + 1;
+        // Total days in register: 9 bits = 511 | 0x1FF;
+        if new_day > 511 {
+            new_day &= 0x01FF;
+            state.rtc_regs[RtcReg::DayHigh as usize] |= 0x80; // Carry
+        }
+
+        state.rtc_regs[RtcReg::DayLow as usize] = (new_day & 0xFF) as u8;
+        state.rtc_regs[RtcReg::DayHigh as usize] = (state.rtc_regs[RtcReg::DayHigh as usize] & !0x01) | (((new_day >> 8) & 0x01) as u8);
+    }
+
+
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -133,6 +212,27 @@ impl<'a> MMU<'a> {
         mmu
     }
 
+    pub fn has_mbc3_rtc(&self) -> bool {
+        matches!(self.mbc, Mbc::Mbc3(_))
+    }
+
+    pub fn rtc_snapshot(&self) -> Option<RtcSnapshot> {
+        match &self.mbc {
+            Mbc::Mbc3(state) => Some(RtcSnapshot { regs: (state.rtc_regs), last_host_unix: (state.last_host_unix) }),
+            _=> None
+        }
+    }
+
+    pub fn rtc_restore(&mut self, snap: RtcSnapshot) {
+        match &mut self.mbc {
+            Mbc::Mbc3(state) => {
+                state.rtc_regs = snap.regs;
+                state.last_host_unix = snap.last_host_unix;
+            },
+            _=> {}
+        }
+    }
+
     pub fn joypad_read(&self, state: &JoypadState) -> u8 {
         // Bits 7-6 should be readed as 1
         let mut r = self.joypad | 0b1100_1111;
@@ -182,7 +282,7 @@ impl<'a> MMU<'a> {
     }
 
 
-    pub fn fetch_byte(&self, addr: u16) -> u8 {
+    pub fn fetch_byte(&mut self, addr: u16) -> u8 {
         match addr {
              0x0000 ..= 0x3FFF => { // ROM BANK 0
                 self.rom.data[addr as usize]
@@ -222,7 +322,7 @@ impl<'a> MMU<'a> {
             0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
                 //panic!("FETCH_BYTE: Not implemented switchable ram bank");
-                match self.mbc {
+                match &mut self.mbc {
                     Mbc::None => {
                         return self.rom.data[addr as usize] // By default get rom data at the moment 
                     },
@@ -253,9 +353,25 @@ impl<'a> MMU<'a> {
                                 self.sram[sram_index] 
                             },
                             0x8..=0xC => { // Select RTC reg
-                                let selected_register = state.ram_or_rtc_sel - 0x8;
-                                // Select register value: TODO
-                                0
+                                println!("RTC READ sel={:02X} h={} m={} s={}",
+                                state.ram_or_rtc_sel,
+                                state.rtc_regs[RtcReg::Hours as usize],
+                                state.rtc_regs[RtcReg::Minutes as usize],
+                                state.rtc_regs[RtcReg::Seconds as usize]);
+
+                                // Select register value: TODO 
+                                // This is a POC
+                                advance_rtc(state);
+
+                                match  state.ram_or_rtc_sel {
+                                    0x08 => state.rtc_regs[RtcReg::Seconds as usize], // Seconds
+                                    0x09 => state.rtc_regs[RtcReg::Minutes as usize], // Minutes
+                                    0x0A => state.rtc_regs[RtcReg::Hours as usize], // Hours (0..23)
+                                    0x0B => state.rtc_regs[RtcReg::DayLow as usize], //day low
+                                    0x0C => state.rtc_regs[RtcReg::DayHigh as usize], // day high + flags
+                                    _ => 0, 
+                                }
+                                //0
                             },
                             _=> unreachable!("MBC3 Should not have ram_or_rtc_sel register out of supported index")
                         }
@@ -361,7 +477,7 @@ impl<'a> MMU<'a> {
                     0x4000..=0x5FFF => { // Set ram_or_rtc_sel register
                         state.ram_or_rtc_sel = value;
                         match value {
-                            0x0..=0x3  => { // Write RAM Bank
+                            0x0..=0x7  => { // Write RAM Bank
                                 state.ram_or_rtc_sel = value;
                             },
                             0x8..=0xC => { // Write RTC reg
@@ -376,13 +492,15 @@ impl<'a> MMU<'a> {
                             let v = value & 0x01;
                             if state.latch_prev == 0 && v == 1 {
                                 // Do snapshot rtc_regs -> rtc_latched
+                                advance_rtc(state);
+                                state.rtc_latched = state.rtc_regs;
                             }
                             state.latch_prev = v                        
                     }, 
                     0xA000 ..=0xBFFF => { // Write SRAM or one rtc register
                         if !state.ram_enable {return;}
                         match state.ram_or_rtc_sel {
-                            0x0..=0x3  => { // Write RAM Bank
+                            0x0..=0x7  => { // Write RAM Bank
                                 let addr_in_window: usize = (addr - 0xA000) as usize;
                                 let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
                                 let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
@@ -390,9 +508,18 @@ impl<'a> MMU<'a> {
                                 self.is_sram_modified = true;
                             },
                             0x8..=0xC => { // Write RTC reg
-                                let selected_register = state.ram_or_rtc_sel - 0x8;
-                                // Select register value: TODO
-                                // Write to RTC register
+                                advance_rtc(state);
+                                
+                                match  state.ram_or_rtc_sel {
+                                    0x08 => state.rtc_regs[RtcReg::Seconds as usize] = value % 60, // Seconds
+                                    0x09 => state.rtc_regs[RtcReg::Minutes as usize] = value % 60, // Minutes
+                                    0x0A => state.rtc_regs[RtcReg::Hours as usize] = value % 24, // Hours (0..23)
+                                    0x0B => state.rtc_regs[RtcReg::DayLow as usize] = value, //day low
+                                    0x0C => { // day high + flags
+                                        state.rtc_regs[RtcReg::DayHigh as usize] = (state.rtc_regs[RtcReg::DayHigh as usize]& !0xC1)  | (value & 0xC1)
+                                    },
+                                    _ => {}, 
+                                }
                             },
                             _=> unreachable!("MBC3 Should not write ram_or_rtc_sel register out of supported index")
                         }

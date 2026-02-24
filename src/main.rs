@@ -9,6 +9,8 @@ mod ppu;
 mod apu;
 mod input;
 
+use core::time;
+use std::cmp::min;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path};
@@ -19,7 +21,7 @@ use cpal::traits::StreamTrait;
 use cpal::{SampleRate, traits::{DeviceTrait, HostTrait}};
 
 use cpu::CPU;
-use memory::MMU;
+use memory::{MMU, RtcSnapshot};
 use rom::ROM;
 use ppu::PPU;
 use apu::APU;
@@ -81,8 +83,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
     let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
+    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
     
     let mut joypad = JoypadState::default();
     let rom: ROM = ROM::open(rom_path)?;
@@ -100,8 +102,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     let sav_path = rom_path.with_extension("sav"); 
     if sav_path.exists() {
         let data = fs::read(&sav_path)?;
-        let len = mmu.sram.len().min(data.len());
+        let sram_len = mmu.sram.len();
+        let len = sram_len.min(data.len());
         mmu.sram[..len].copy_from_slice(&data[..len]);
+
+        if mmu.has_mbc3_rtc() && data.len() >= sram_len + 13{
+            
+            let tail = &data[len..len+13];
+            let mut regs = [0u8; 5];
+            regs.copy_from_slice(&tail[..5]);
+
+            let mut timestamp_bytes = [0u8; 8];
+            timestamp_bytes.copy_from_slice(&tail[5..13]);
+            let last_host_unix = u64::from_le_bytes(timestamp_bytes);
+
+            let snap = RtcSnapshot { regs, last_host_unix };
+            mmu.rtc_restore(snap);
+        
+        }
         
     }
 
@@ -181,7 +199,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         // Save Game Data
         if mmu.is_sram_modified {
             //println!("Saving");
-            fs::write(&sav_path, &mmu.sram)?;
+            
+            let mut save_data = mmu.sram.to_vec();
+            if (mmu.has_mbc3_rtc()) {
+                if let Some(rtc_snapshot) = mmu.rtc_snapshot() {
+                    let mut buf = Vec::with_capacity(13); // 5 bytes regs + 8 bytes timestamp
+                    buf.extend_from_slice(&rtc_snapshot.regs);
+                    buf.extend_from_slice(&rtc_snapshot.last_host_unix.to_le_bytes());
+                    save_data.append(&mut buf);
+                    
+                }
+            }
+            fs::write(&sav_path, &save_data)?;
             mmu.is_sram_modified = false;
         }
         
@@ -189,6 +218,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     Ok(())
 
 }
+
+
 
 fn blit_ppu_to_screen(ppu: &PPU, buffer: &mut [u32], width: usize, height: usize) {
     fn shade_to_color(shade: u8) -> u32 {
@@ -427,7 +458,7 @@ pub fn start_audio_stream(ctrl: AudioControl) -> (cpal::Stream , u32) {
                     }
 
                     //let v3 = 0.0; // TODO FOR TEST later delete this
-                    let v = (v1 + v2 + v3 + v4) * 0.25;
+                    let v = (v1 + v2 + v3 + v4) * 1.0;
                     
 
                     // Duplicate to all channels (stereo)
