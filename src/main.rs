@@ -11,7 +11,7 @@ mod input;
 
 use core::time;
 use std::cmp::min;
-use std::fs;
+use std::{fs, env, path::PathBuf, process};
 use std::io::{self, Read};
 use std::path::{Path};
 use std::time::{Duration, Instant};
@@ -28,7 +28,6 @@ use apu::APU;
 use apu::AudioControl;
 use minifb::{Key, Window, WindowOptions, Scale};
 use input::{JoypadState, Button};
-
 
 fn main() -> Result<(), Box<dyn std::error::Error>>{
 
@@ -71,23 +70,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode3_timing-GS.gb");
     //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
 
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
-    let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
     
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkr.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
-    let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkr.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
     
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
-    let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
+    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
+
+    let rom_path = get_valid_rom_path_arg();
     
     let mut joypad = JoypadState::default();
-    let rom: ROM = ROM::open(rom_path)?;
+    let rom: ROM = ROM::open(rom_path.as_path())?;
     let mut mmu: MMU = MMU::new(&rom);
     let mut cpu = CPU::new();
     let mut ppu = PPU::new();
@@ -219,6 +220,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
 
 }
 
+
+fn get_valid_rom_path_arg() -> PathBuf {
+     let rom_path = match env::args().nth(1) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            eprintln!("Use: gb_emu <path.gb|.gbc>");
+            process::exit(1);
+        }
+    };
+
+    if !rom_path.exists() {
+        eprintln!("ROM not found: {}", rom_path.display());
+        process::exit(1);
+    }
+
+    let ext = rom_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase());
+
+    if !matches!(ext.as_deref(), Some("gb" | "gbc")) {
+        eprintln!(
+            "Invalid extension: {:?}. Please use .gb or .gbc",
+            rom_path.extension()
+        );
+        process::exit(1);
+    }
+
+    rom_path
+}
 
 
 fn blit_ppu_to_screen(ppu: &PPU, buffer: &mut [u32], width: usize, height: usize) {

@@ -353,11 +353,12 @@ impl<'a> MMU<'a> {
                                 self.sram[sram_index] 
                             },
                             0x8..=0xC => { // Select RTC reg
-                                println!("RTC READ sel={:02X} h={} m={} s={}",
-                                state.ram_or_rtc_sel,
-                                state.rtc_regs[RtcReg::Hours as usize],
-                                state.rtc_regs[RtcReg::Minutes as usize],
-                                state.rtc_regs[RtcReg::Seconds as usize]);
+                                //DEBUG RTC Pritns
+                                // println!("RTC READ sel={:02X} h={} m={} s={}",
+                                // state.ram_or_rtc_sel,
+                                // state.rtc_regs[RtcReg::Hours as usize],
+                                // state.rtc_regs[RtcReg::Minutes as usize],
+                                // state.rtc_regs[RtcReg::Seconds as usize]);
 
                                 // Select register value: TODO 
                                 // This is a POC
