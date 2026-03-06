@@ -1,0 +1,60 @@
+body {
+  font-family: sans-serif;
+  width: max-content;
+  margin: 10px;
+  padding: 0px 10px;
+}
+
+.progress-tools {
+  margin-bottom: 16px;
+  max-width: 95vw;
+}
+
+.progress-tools-label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.progress-tools-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+#progress-code {
+  width: min(720px, 70vw);
+  padding: 6px 8px;
+  font-family: monospace;
+}
+
+#apply-progress,
+#copy-progress {
+  padding: 6px 10px;
+}
+
+td.opcode-completed {
+  position: relative;
+  overflow: hidden;
+}
+
+td.opcode-completed::after {
+  content: "X";
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(200, 0, 0, 0.45);
+  font-family: sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 2;
+}
+
+button.opcode-completed-button {
+  position: relative;
+  z-index: 1;
+}

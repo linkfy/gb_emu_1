@@ -52,14 +52,15 @@ make_reg_accessors!(get_h, set_h, get_l, set_l, hl);
 #[derive(Copy, Clone, Debug)]
 enum Reg8 {A, B, C, D, E, H, L }
 #[derive(Copy, Clone, Debug)]
-enum Reg16 { AF, BC, DE, HL, SP }
+enum Reg16 { AF, BC, DE, HL, SP , HL_ADD, HL_SUB}
 #[derive(Copy, Clone, Debug)]
 enum Operand {
     R8(Reg8),
     R16(Reg16),
     D8, D16, 
-    MemHL,
-    MemAddr,
+    AddrHL, AddrHL_INC, AddrHL_DEC,
+    RefA16,
+    Ref16(Reg16),
 }
 use Reg8::*;
 use Reg16::*;
@@ -383,6 +384,30 @@ ima = {:04X}\t rom = {:04X}
            _=> { panic!("set_r16 failed for {:?} <- {:?}", r, value); }
        } 
     }
+     fn get_r8(&mut self, r: Reg8) -> u8 {
+       match r { 
+           A => self.get_a(),
+           B => self.get_b(), 
+           C => self.get_c(), 
+           D => self.get_d(), 
+           E => self.get_e(), 
+           H => self.get_h(), 
+           L => self.get_l(),  
+           _=> { panic!("get_r18 failed for {:?}", r); }
+       } 
+    }
+     fn get_r16(&mut self, r: Reg16) -> u16 {
+       match r {
+           AF => self.af,
+           BC => self.bc,
+           DE => self.de,
+           HL => self.hl,
+           SP => self.sp,
+           _=> { panic!("get_r16 failed for {:?}", r); }
+       } 
+    }
+
+
 
     fn nop(&mut self) {}
 
@@ -391,7 +416,40 @@ ima = {:04X}\t rom = {:04X}
             (R16(r), D16 )  => {
                 let v = self.fetch_word(mmu);
                 self.set_r16(r, v);
-            }
+            },
+            (RefA16, R16(r)) => {
+                let addr = self.fetch_word(mmu);
+
+                let reg = self.get_r16(r);
+                let lo_sp: u8 = (reg & 0xFF) as u8;
+                let hi_sp: u8 = ((reg >>8) & 0xFF) as u8;
+
+                self.set_addr(mmu, addr, lo_sp);
+                self.set_addr(mmu, addr+1, hi_sp);
+
+            },
+             (Ref16(r16), R8(r8)) => {
+                let value = self.get_r8(r8);
+                let addr = self.get_r16(r16);
+                self.set_addr(mmu, addr, value);
+            },
+            (AddrHL, D8) => {
+                let value = self.fetch_byte(mmu);
+                let addr = self.hl;
+                self.set_addr(mmu, addr, value);
+            },
+            (AddrHL_INC, R8(r8)) => {
+                let value = self.get_r8(r8);
+                let addr = self.hl;
+                self.set_addr(mmu, addr, value);
+                self.hl = self.hl.wrapping_add(1);
+            },
+            (AddrHL_DEC, R8(r8)) => {
+                let value = self.get_r8(r8);
+                let addr = self.hl;
+                self.set_addr(mmu, addr, value);
+                self.hl = self.hl.wrapping_sub(1);
+            },
             _=> panic!("Unimplemented LD case {:?} <- {:?}", dst, src)
         }
     }
@@ -404,8 +462,8 @@ ima = {:04X}\t rom = {:04X}
                 //self.bc = self.fetch_word(mmu);
             },
             0x02 => {// LD (BC), A
-                let value = self.get_a();
-                self.set_addr(mmu, self.bc, value);
+                self.ld(mmu, Ref16(BC), R8(A));
+
             }
             0x03 => { //INC BC
                 self.bc = self.bc.wrapping_add(1);
@@ -445,12 +503,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(bit7 == 1);
             },
-            0x08 => { // LD(a16), SP
-                let lo_sp: u8 = (self.sp & 0xFF) as u8;
-                let hi_sp: u8 = ((self.sp>>8) & 0xFF) as u8;
-                let addr = self.fetch_word(mmu);
-                self.set_addr(mmu, addr, lo_sp);
-                self.set_addr(mmu, addr+1, hi_sp);
+            0x08 => { // LD(d16), SP
+                self.ld(mmu, RefA16, R16(SP));
             },
             0x09 => { // ADD HL, BC
                 let hl = self.hl;
@@ -514,11 +568,10 @@ ima = {:04X}\t rom = {:04X}
 
             }
             0x11 => { //LD DE,d16
-                //self.de = self.fetch_word(mmu);
                 self.ld(mmu, R16(DE), D16);
             }, 
             0x12 => { // LD (DE), A
-                self.set_addr(mmu, self.de, self.get_a());
+                self.ld(mmu, Ref16(DE), R8(A));
             },
             0x13 => { //INC DE
                 self.de = self.de.wrapping_add(1);
@@ -634,14 +687,11 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0x21 => {   //LD HL, d16
-                //self.hl = self.fetch_word(mmu);
                 self.ld(mmu, R16(HL), D16);
 
             },
             0x22 => { //LD (HL+), A
-                let value = self.get_a();
-                self.set_addr(mmu, self.hl, value);
-                self.hl = self.hl.wrapping_add(1);
+                self.ld(mmu, AddrHL_INC, R8(A));
             },
             0x23 => { //INC HL
                 self.hl = self.hl.wrapping_add(1);
@@ -771,15 +821,12 @@ ima = {:04X}\t rom = {:04X}
                 }
             }
             0x31 => { // LD SP, d16
-                //let val = self.fetch_word(mmu); // Get 2 inmediate data
-                //self.sp = val;
                 self.ld(mmu, R16(SP), D16);
 
             },
             0x32 => { //LD (HL-), A
-                let value = self.get_a();
-                self.set_addr(mmu, self.hl, value);
-                self.hl = self.hl.wrapping_sub(1);
+                self.ld(mmu, AddrHL_DEC, R8(A));
+
             },
             0x33 => { //INC SP
                 self.sp = self.sp.wrapping_add(1);
@@ -804,8 +851,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((old & 0x0F) == 0x0);
             },
             0x36 => { // LD (HL), d8
-                let value = self.fetch_byte(mmu);
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, AddrHL, D8);
             },
             0x37 => { // SCF
                 //Flags: - 0 0 1
