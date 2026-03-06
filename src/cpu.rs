@@ -432,7 +432,12 @@ ima = {:04X}\t rom = {:04X}
             (R8(r), D8) => {
                 let v = self.fetch_byte(mmu);
                 self.set_r8(r, v);
-            }
+            },
+            (R8(r8), Ref16(r16_addr)) => {
+                let r16_value = self.get_r16(r16_addr);
+                let v = self.get_addr(mmu, r16_value);
+                self.set_r8(r8, v);
+            },
             (R16(r), D16 )  => {
                 let v = self.fetch_word(mmu);
                 self.set_r16(r, v);
@@ -457,6 +462,18 @@ ima = {:04X}\t rom = {:04X}
                 let value = self.fetch_byte(mmu);
                 let addr = self.hl;
                 self.set_addr(mmu, addr, value);
+            },
+            (R8(r8), AddrHL_INC,) => {
+                let addr = self.hl;
+                let addr_val = self.get_addr(mmu, addr);
+                self.set_r8(r8, addr_val);
+                self.hl = self.hl.wrapping_add(1);
+            },
+            (R8(r8), AddrHL_DEC,) => {
+                let addr = self.hl;
+                let addr_val = self.get_addr(mmu, addr);
+                self.set_r8(r8, addr_val);         
+                self.hl = self.hl.wrapping_sub(1);
             },
             (AddrHL_INC, R8(r8)) => {
                 let value = self.get_r8(r8);
@@ -538,8 +555,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x0A => { // LD A, (BC)
-                let value = self.get_addr(mmu, self.bc);
-                self.set_a(value);
+                self.ld(mmu, R8(A), Ref16(BC));
             },
             0x0B => { //DEC BC
                 self.bc = self.bc.wrapping_sub(1);
@@ -652,8 +668,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x1A => { // LD A, (DE)
-                let value = self.get_addr(mmu, self.de);
-                self.set_a(value);
+                self.ld(mmu, R8(A), Ref16(DE));
             },
             0x1B => { //DEC DE
                 self.de = self.de.wrapping_sub(1);
@@ -790,9 +805,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x2A => { // LD A, (HL+)
-                let val = self.get_addr(mmu, self.hl);
-                self.hl+=1;
-                self.set_a(val);
+                self.ld(mmu, R8(A), AddrHL_INC);
             },
             0x2B => { //DEC HL
                 self.hl = self.hl.wrapping_sub(1);
@@ -899,9 +912,7 @@ ima = {:04X}\t rom = {:04X}
                 self.hl = result;                
             },
             0x3A => {// LD A, (HL-)
-                let value = self.get_addr(mmu, self.hl);
-                self.hl = self.hl.wrapping_sub(1);
-                self.set_a(value);
+                self.ld(mmu, R8(A), AddrHL_DEC);
             },
             0x3B => { //DEC SP
                 self.sp = self.sp.wrapping_sub(1);
