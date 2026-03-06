@@ -17,6 +17,7 @@ pub struct CPU {
     pub timer_counter: u16,
     pub halted: bool,
     pub halt_bug: bool,
+    pub stopped: bool,
 }
 
 macro_rules! make_reg_accessors {
@@ -61,6 +62,7 @@ impl<'a> CPU {
             timer_counter: 0x0,
             halted: false,
             halt_bug: false,
+            stopped: false,
         }
     }
 
@@ -239,6 +241,9 @@ impl<'a> CPU {
                 return 1;
             }
         }
+        if self.stopped {
+            return 1;
+        }
         // decode instruction
         if(debug) {
 
@@ -350,6 +355,8 @@ ima = {:04X}\t rom = {:04X}
         self.sp = self.sp.wrapping_add(1);
         value
     }
+    
+    fn nop(&mut self) {}
 
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -461,6 +468,12 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(false);
                 self.set_flag_c(bit0 == 1);
             },
+            0x10 => { // STOP
+                // Takes 2 bytes: read one more byte 
+                self.fetch_byte(mmu); // Just consume it
+                self.stopped = false; // TODO: Activate stop, cpu.request_reset()
+
+            }
             0x11 => { //LD DE,d16
                 self.de = self.fetch_word(mmu);
             }, 
@@ -577,7 +590,7 @@ ima = {:04X}\t rom = {:04X}
                     // Use i16 to avoid overflow in sum
                     self.pc = ((self.pc as i16) + (val as i16)) as u16;
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0x21 => {   //LD HL, d16
@@ -653,7 +666,7 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_z() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0x29 => { // ADD HL, HL
@@ -712,7 +725,7 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_c() == false {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             }
             0x31 => { // LD SP, d16
@@ -762,7 +775,7 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_c() == true {
                     self.pc = self.pc.wrapping_add_signed(offset as i16);
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
 
             },
@@ -1797,7 +1810,7 @@ ima = {:04X}\t rom = {:04X}
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
 
             },
@@ -1809,7 +1822,7 @@ ima = {:04X}\t rom = {:04X}
                 if !self.get_flag_z() {
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0xC3 => { // JP a16
@@ -1823,7 +1836,7 @@ ima = {:04X}\t rom = {:04X}
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xC5 => { // PUSH BC
@@ -1854,7 +1867,7 @@ ima = {:04X}\t rom = {:04X}
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xC9 => { // RET
@@ -1867,7 +1880,7 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_z() {
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0xCB => {
@@ -1881,7 +1894,7 @@ ima = {:04X}\t rom = {:04X}
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xCD => { // CALL a16
@@ -1913,7 +1926,7 @@ ima = {:04X}\t rom = {:04X}
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xD1 => { // POP DE
@@ -1924,7 +1937,7 @@ ima = {:04X}\t rom = {:04X}
                 if !self.get_flag_c() {
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0xD4 => { // CALL NC, a16
@@ -1935,7 +1948,7 @@ ima = {:04X}\t rom = {:04X}
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xD5 => { // PUSH DE
@@ -1964,7 +1977,7 @@ ima = {:04X}\t rom = {:04X}
                     let ret_addr  = self.pop_word_stack(mmu);
                     self.pc = ret_addr; 
                 }else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xD9 => { // RETI
@@ -1979,7 +1992,7 @@ ima = {:04X}\t rom = {:04X}
                 if self.get_flag_c() {
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -1);
+                    //self.update_timer(mmu, -1);
                 }
             },
             0xDC => { // CALL C, a16
@@ -1990,7 +2003,7 @@ ima = {:04X}\t rom = {:04X}
                     self.push_word_stack(mmu, ret_addr);
                     self.pc = addr;
                 } else {
-                    self.update_timer(mmu, -3);
+                    //self.update_timer(mmu, -3);
                 }
             },
             0xDE => { // SBC a, d8

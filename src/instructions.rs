@@ -21,7 +21,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "DEC C", bytes: 1, cycles: 1}, // 0x0D
     Instruction {name: "LD C, d8", bytes: 2, cycles: 2}, // 0x0E
     Instruction {name: "RRCA", bytes: 1, cycles: 1}, // 0x0F
-    Instruction {name: "UNDEFINED", bytes: 0, cycles: 0}, // 0x10
+    Instruction {name: "STOP", bytes: 2, cycles: 1}, // 0x10
     Instruction {name: "LD DE, d16", bytes: 3, cycles: 3}, // 0x11
     Instruction {name: "LD (DE), A", bytes: 1, cycles: 2}, // 0x12
     Instruction {name: "INC DE", bytes: 1, cycles: 2}, // 0x13
