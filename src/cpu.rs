@@ -373,6 +373,19 @@ ima = {:04X}\t rom = {:04X}
         self.sp = self.sp.wrapping_add(1);
         value
     }
+
+    fn set_r8(&mut self, r: Reg8, value: u8) {
+       match r { 
+           A => self.set_a(value),
+           B => self.set_b(value), 
+           C => self.set_c(value), 
+           D => self.set_d(value), 
+           E => self.set_e(value), 
+           H => self.set_h(value), 
+           L => self.set_l(value),  
+           _=> { panic!("get_r18 failed for {:?}", r); }
+       } 
+    }   
     
     fn set_r16(&mut self, r: Reg16, value: u16) {
        match r {
@@ -382,9 +395,10 @@ ima = {:04X}\t rom = {:04X}
            HL => self.hl = value,
            SP => self.sp = value,
            _=> { panic!("set_r16 failed for {:?} <- {:?}", r, value); }
-       } 
-    }
-     fn get_r8(&mut self, r: Reg8) -> u8 {
+       }
+    } 
+
+    fn get_r8(&mut self, r: Reg8) -> u8 {
        match r { 
            A => self.get_a(),
            B => self.get_b(), 
@@ -396,6 +410,8 @@ ima = {:04X}\t rom = {:04X}
            _=> { panic!("get_r18 failed for {:?}", r); }
        } 
     }
+
+
      fn get_r16(&mut self, r: Reg16) -> u16 {
        match r {
            AF => self.af,
@@ -413,6 +429,10 @@ ima = {:04X}\t rom = {:04X}
 
     fn ld(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
         match(dst, src) {
+            (R8(r), D8) => {
+                let v = self.fetch_byte(mmu);
+                self.set_r8(r, v);
+            }
             (R16(r), D16 )  => {
                 let v = self.fetch_word(mmu);
                 self.set_r16(r, v);
@@ -489,8 +509,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x06 => { // LD B, d8
-                let value = self.fetch_byte(mmu);
-                self.set_b(value);
+                self.ld(mmu,R8(B), D8);
             },
             0x07 => { // RLCA
                 let a = self.get_a();
@@ -597,8 +616,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x16 => { // LD D, d8
-                let value = self.fetch_byte(mmu);
-                self.set_d(value);
+                self.ld(mmu,R8(D), D8);
             },
             0x17 => { // RLA
                 let old_carry = if self.get_flag_c() == true {1u8} else {0u8};
@@ -717,8 +735,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x26 => { // LD H, d8
-                let value = self.fetch_byte(mmu);
-                self.set_h(value);
+                self.ld(mmu,R8(H), D8);
             },
             0x27 => { // DAA
                 let mut a = self.get_a();
