@@ -433,6 +433,10 @@ ima = {:04X}\t rom = {:04X}
                 let v = self.fetch_byte(mmu);
                 self.set_r8(r, v);
             },
+            (R8(r_dst), R8(r_src)) => {
+                let value = self.get_r8(r_src);
+                self.set_r8(r_dst, value);
+            },
             (R8(r8), Ref16(r16_addr)) => {
                 let r16_value = self.get_r16(r16_addr);
                 let v = self.get_addr(mmu, r16_value);
@@ -496,7 +500,6 @@ ima = {:04X}\t rom = {:04X}
             0x00 => { self.nop() }, // NOP
             0x01 => { // LD BC, d16
                 self.ld(mmu, R16(BC), D16);
-                //self.bc = self.fetch_word(mmu);
             },
             0x02 => {// LD (BC), A
                 self.ld(mmu, Ref16(BC), R8(A));
@@ -947,155 +950,149 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x40 => { // LD B, B
-                self.set_b(self.get_b());
+                self.ld(mmu, R8(B), R8(B));
             },
             0x41 => { // LD B, C
-                self.set_b(self.get_c());
+                self.ld(mmu, R8(B), R8(C));
             },
             0x42 => { // LD B, D
-                self.set_b(self.get_d());
+                self.ld(mmu, R8(B), R8(D));
             },
             0x43 => { // LD B, E
-                self.set_b(self.get_e());
+                self.ld(mmu, R8(B), R8(E));
             },
             0x44 => { // LD B, H
-                self.set_b(self.get_h());
+                self.ld(mmu, R8(B), R8(H));
             },
             0x45 => { // LD B, L
-                self.set_b(self.get_l());
+                self.ld(mmu, R8(B), R8(L));
             },
             0x46 => { // LD B, (HL)
-                let value = self.get_addr(mmu, self.hl);
-                self.set_b(value);
+                self.ld(mmu, R8(B), Ref16(HL));
             },
             0x47 => { // LD B, A
-                self.set_b(self.get_a());
+                self.ld(mmu, R8(B), R8(A));
             },
             0x48 => { // LD C, B
-                self.set_c(self.get_b());
+                self.ld(mmu, R8(C), R8(B));
             },
             0x49 => { // LD C, C
-                self.set_c(self.get_c());
+                self.ld(mmu, R8(C), R8(C));
             },
             0x4A => { // LD C, D
-                self.set_c(self.get_d());
+                self.ld(mmu, R8(C), R8(D));
             },
             0x4B => { // LD C, E
-                self.set_c(self.get_e());
+                self.ld(mmu, R8(C), R8(E));
             },
             0x4C => { // LD C, H
-                self.set_c(self.get_h());
+                self.ld(mmu, R8(C), R8(H));
             },
             0x4D => { // LD C, L
-                self.set_c(self.get_l());
+                self.ld(mmu, R8(C), R8(L));
             },
             0x4E => { // LD C, (HL)
-                let value = self.get_addr(mmu, self.hl);
-                self.set_c(value);
+                self.ld(mmu, R8(C), Ref16(HL));
             },
             0x4F => { // LD C, A
-                self.set_c(self.get_a());
+                self.ld(mmu, R8(C), R8(A));
             },
             0x50 => { // LD D, B
-                self.set_d(self.get_b());
+                self.ld(mmu, R8(D), R8(B));
             },
             0x51 => { // LD D, C
-                self.set_d(self.get_c());
+                self.ld(mmu, R8(D), R8(C));
             },
             0x52 => { // LD D, D
-                self.set_d(self.get_d());
+                self.ld(mmu, R8(D), R8(D));
             },
             0x53 => { // LD D, E
-                self.set_d(self.get_e());
+                self.ld(mmu, R8(D), R8(E));
             },
             0x54 => { // LD D, H
-                self.set_d(self.get_h());
+                self.ld(mmu, R8(D), R8(H));
             },
             0x55 => { // LD D, L
-                self.set_d(self.get_l());
+                self.ld(mmu, R8(D), R8(L));
             },
             0x56 => { // LD D, (HL)
-                let value= self.get_addr(mmu, self.hl);
-                self.set_d(value);
+                self.ld(mmu, R8(D), Ref16(HL));
             },
             0x57 => { // LD D, A
-                self.set_d(self.get_a());
+                self.ld(mmu, R8(D), R8(A));
             },
             0x58 => { // LD E, B
-                self.set_e(self.get_b());
+                self.ld(mmu, R8(E), R8(B));
             },
             0x59 => { // LD E, C
-                self.set_e(self.get_c());
+                self.ld(mmu, R8(E), R8(C));
             },
             0x5A => { // LD E, D
-                self.set_e(self.get_d());
+                self.ld(mmu, R8(E), R8(D));
             },
             0x5B => { // LD E, E
-                self.set_e(self.get_e());
+                self.ld(mmu, R8(E), R8(E));
             },
             0x5C => { // LD E, H
-                self.set_e(self.get_h());
+                self.ld(mmu, R8(E), R8(H));
             },
             0x5D => { // LD E, L
-                self.set_e(self.get_l());
+                self.ld(mmu, R8(E), R8(L));
             },
             0x5E => { // LD E, (HL)
-                let value= self.get_addr(mmu, self.hl);
-                self.set_e(value);
+                self.ld(mmu, R8(E), Ref16(HL));
             },
             0x5F => { // LD E, A
-                self.set_e(self.get_a());
+                self.ld(mmu, R8(E), R8(A));
             },
             0x60 => { // LD H, B
-                self.set_h(self.get_b());
+                self.ld(mmu, R8(H), R8(B));
             },
             0x61 => { // LD H, C
-                self.set_h(self.get_c());
+                self.ld(mmu, R8(H), R8(C));
             },
             0x62 => { // LD H, D
-                self.set_h(self.get_d());
+                self.ld(mmu, R8(H), R8(D));
             },
             0x63 => { // LD H, E
-                self.set_h(self.get_e());
+                self.ld(mmu, R8(H), R8(E));
             },
             0x64 => { // LD H, H
-                self.set_h(self.get_h());
+                self.ld(mmu, R8(H), R8(H));
             },
             0x65 => { // LD H, L
-                self.set_h(self.get_l());
+                self.ld(mmu, R8(H), R8(L));
             },
             0x66 => { // LD H, (HL)
-                let value = self.get_addr(mmu, self.hl);
-                self.set_h(value);
+                self.ld(mmu, R8(H), Ref16(HL));
             },
             0x67 => { // LD H, A
-                self.set_h(self.get_a());
+                self.ld(mmu, R8(H), R8(A));
             },
 
             0x68 => { // LD L, B
-                self.set_l(self.get_b());
+                self.ld(mmu, R8(L), R8(B));
             },
             0x69 => { // LD L, C
-                self.set_l(self.get_c());
+                self.ld(mmu, R8(L), R8(C));
             },
             0x6A => { // LD L, D
-                self.set_l(self.get_d());
+                self.ld(mmu, R8(L), R8(D));
             },
             0x6B => { // LD L, E
-                self.set_l(self.get_e());
+                self.ld(mmu, R8(L), R8(E));
             },
             0x6C => { // LD L, H
-                self.set_l(self.get_h());
+                self.ld(mmu, R8(L), R8(H));
             },
             0x6D => { // LD L, L
-                self.set_l(self.get_l());
+                self.ld(mmu, R8(L), R8(L));
             },
             0x6E => { // LD L, (HL)
-                let value = self.get_addr(mmu, self.hl);
-                self.set_l(value);
+                self.ld(mmu, R8(L), Ref16(HL));
             },
             0x6F => { // LD L, A
-                self.set_l(self.get_a());
+                self.ld(mmu, R8(L), R8(A));
             },
             0x70 => { // LD (HL), B
                 let value = self.get_b();
@@ -1142,29 +1139,28 @@ ima = {:04X}\t rom = {:04X}
                 self.set_addr(mmu, self.hl, value);
             },
             0x78 => { // LD A, B
-                self.set_a(self.get_b());
+                self.ld(mmu, R8(A), R8(B));
             },
             0x79 => { // LD A, C
-                self.set_a(self.get_c());
+                self.ld(mmu, R8(A), R8(C));
             },
             0x7A => { // LD A, D
-                self.set_a(self.get_d());
+                self.ld(mmu, R8(A), R8(D));
             },
             0x7B => { // LD A, E
-                self.set_a(self.get_e());
+                self.ld(mmu, R8(A), R8(E));
             },
             0x7C => { // LD A, H
-                self.set_a(self.get_h());
+                self.ld(mmu, R8(A), R8(H));
             },
             0x7D => { // LD A, L
-                self.set_a(self.get_l());
+                self.ld(mmu, R8(A), R8(L));
             },
             0x7E => { // LD A, (HL)
-                let value = self.get_addr(mmu, self.hl);
-                self.set_a(value);
+                self.ld(mmu, R8(A), Ref16(HL));
             },
             0x7F => { // LD A, A
-                self.set_a(self.get_a());
+                self.ld(mmu, R8(A), R8(A));
             },
             0x80 => { // ADD A, B
                 let a = self.get_a();
