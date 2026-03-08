@@ -59,8 +59,8 @@ enum Operand {
     R16(Reg16),
     D8, D16, 
     AddrHL, AddrHL_INC, AddrHL_DEC,
-    RefA16,
-    Ref16(Reg16),
+    RefA16, // LD (d16) // Direct value
+    Ref16(Reg16), 
 }
 use Reg8::*;
 use Reg16::*;
@@ -582,8 +582,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x0E => { // LD c, d8
-                let val = self.fetch_byte(mmu);
-                self.set_c(val);
+                self.ld(mmu, R8(C), D8);
             },
             0x0F => { // RRCA
                 let a = self.get_a();
@@ -696,8 +695,8 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x1E => { // LD E, d8
-                let val = self.fetch_byte(mmu);
-                self.set_e(val);
+                self.ld(mmu, R8(E), D8);
+
             },
             0x1F => { // RRA
                 let old_a = self.get_a();
@@ -832,8 +831,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x2E => { // LD L, d8
-                let val = self.fetch_byte(mmu);
-                self.set_l(val);
+                self.ld(mmu, R8(L), D8);
             },
             0x2F => { // CPL
                 // Flags: - 1 1 -
@@ -939,9 +937,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x3E => { // LD a, d8
-                let val = self.fetch_byte(mmu);
-                self.set_a(val);
-
+                self.ld(mmu, R8(A), D8);
             },
             0x3F => { // CCF
                 //Flags: - 0 0 !CY
