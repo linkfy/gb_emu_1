@@ -59,7 +59,9 @@ enum Operand {
     R16(Reg16),
     D8, D16, 
     AddrHL, AddrHL_INC, AddrHL_DEC,
+    RefA8, // LD (a8) // Direct valye
     RefA16, // LD (d16) // Direct value
+    Ref8(Reg8),
     Ref16(Reg16), 
 }
 use Reg8::*;
@@ -442,9 +444,44 @@ ima = {:04X}\t rom = {:04X}
                 let v = self.get_addr(mmu, r16_value);
                 self.set_r8(r8, v);
             },
+            (Ref8(r1), R8(r2)) => {
+                let r_dst = self.get_r8(r1);
+                let r_src = self.get_r8(r2);
+                let addr = 0xFF00 + r_dst as u16;
+                self.set_addr(mmu, addr, r_src);
+            },
+            (R8(r1), Ref8(r2)) => {
+                let r_src = self.get_r8(r2);
+                let addr = 0xFF00 + r_src as u16;
+                let value = self.get_addr(mmu, addr);
+                self.set_r8(r1, value);
+            },
+            (RefA8, R8(r)) => {
+                let addr_lo = self.fetch_byte(mmu);
+                let addr: u16 = 0xff00 + (addr_lo as u16);
+                let reg = self.get_r8(r);
+                self.set_addr(mmu, addr, reg);
+                
+            },
+            (R8(r), RefA8) => {
+                let addr_lo = self.fetch_byte(mmu);
+                let addr: u16 = 0xff00 + (addr_lo as u16);
+                let value = self.get_addr(mmu, addr);
+                self.set_r8(r, value);
+            },
             (R16(r), D16 )  => {
                 let v = self.fetch_word(mmu);
                 self.set_r16(r, v);
+            }, 
+            (RefA16, R8(r)) => {
+                let addr = self.fetch_word(mmu);
+                let reg = self.get_r8(r);
+                self.set_addr(mmu, addr, reg);
+            },
+            (R8(r), RefA16) => {
+               let addr = self.fetch_word(mmu);
+               let value = self.get_addr(mmu, addr);
+               self.set_r8(r, value);
             },
             (RefA16, R16(r)) => {
                 let addr = self.fetch_word(mmu);
@@ -1095,28 +1132,22 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(L), R8(A));
             },
             0x70 => { // LD (HL), B
-                let value = self.get_b();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(B));
             },
             0x71 => { // LD (HL), C
-                let value = self.get_c();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(C));
             },
             0x72 => { // LD (HL), D
-                let value = self.get_d();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(D));
             },
             0x73 => { // LD (HL), E
-                let value = self.get_e();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(E));
             },
             0x74 => { // LD (HL), H
-                let value = self.get_h();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(H));
             },
             0x75 => { // LD (HL), L
-                let value = self.get_l();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(L));
             },
             0x76 => { // HALT
                 if self.ime {
@@ -1135,8 +1166,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x77 => { // LD (HL), A
-                let value = self.get_a();
-                self.set_addr(mmu, self.hl, value);
+                self.ld(mmu, Ref16(HL), R8(A));
             },
             0x78 => { // LD A, B
                 self.ld(mmu, R8(A), R8(B));
@@ -2140,23 +2170,13 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = 0x0018; 
             },
             0xE0 => { // LD (a8), A 
-                // Store the contents of register A in the internal RAM, port register, 
-                // or mode register at the address in the range 0xFF00-0xFFFF 
-                // specified by the 8-bit immediate operand a8.
-
-                //Note: Should specify a 16-bit address in the mnemonic portion for a8, 
-                // although the immediate operand only has the lower-order 8 bits.
-                let addr_lo = self.fetch_byte(mmu);
-                let addr: u16 = 0xff00 + (addr_lo as u16);
-                self.set_addr(mmu, addr, self.get_a());
-
+               self.ld(mmu, RefA8, R8(A)); 
             },
-            0xE1 => { // POP HL
+            0xE1 => { // POP H              L
                 self.hl = self.pop_word_stack(mmu);
             },
             0xE2 => { // LD (C), A
-                let addr = 0xFF00 + self.get_c() as u16;
-                self.set_addr(mmu, addr, self.get_a());
+                self.ld(mmu, Ref8(C), R8(A));
             },
             0xE5 => { // PUSH HL
                 self.push_word_stack(mmu, self.hl);
@@ -2193,8 +2213,7 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = self.hl;
             },
             0xEA => { // LD (a16), A
-                let value = self.fetch_word(mmu);
-                self.set_addr(mmu, value, self.get_a());
+                self.ld(mmu, RefA16, R8(A));
             },
             0xEE => { // XOR d8
                 let value = self.fetch_byte(mmu);
@@ -2211,9 +2230,7 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = 0x0028; 
             },
             0xF0 => { // LD A, (a8)
-                let addr = 0xFF00 + self.fetch_byte(mmu) as u16;
-                let val = self.get_addr(mmu, addr);
-                self.set_a(val);
+                self.ld(mmu, R8(A), RefA8);
 
             },
             0xF1 => { // POP AF
@@ -2221,9 +2238,7 @@ ima = {:04X}\t rom = {:04X}
                 self.af = self.pop_word_stack(mmu) & 0xFFF0;
             },
             0xF2 => { // LD A, (C)
-                let addr = 0xFF00 + self.get_c() as u16;
-                let val = self.get_addr(mmu, addr);
-                self.set_a(val);
+                self.ld(mmu, R8(A), Ref8(C));
             },
             0xF3 => { // DI
                 self.ime = false;
@@ -2265,10 +2280,7 @@ ima = {:04X}\t rom = {:04X}
                 self.sp = self.hl;
             }
             0xFA => { // LD A, (a16)
-                let addr = self.fetch_word(mmu);
-                let value = self.get_addr(mmu, addr);
-                self.set_a(value);
-
+                self.ld(mmu, R8(A), RefA16);
             },
             0xFB => { // EI
                 self.ei_pending = true;
