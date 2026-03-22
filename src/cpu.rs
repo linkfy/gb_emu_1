@@ -52,7 +52,7 @@ make_reg_accessors!(get_h, set_h, get_l, set_l, hl);
 #[derive(Copy, Clone, Debug)]
 enum Reg8 {A, B, C, D, E, H, L }
 #[derive(Copy, Clone, Debug)]
-enum Reg16 { AF, BC, DE, HL, SP , HL_ADD, HL_SUB}
+enum Reg16 { AF, BC, DE, HL, SP, SP_PLUS_S8, HL_ADD, HL_SUB}
 #[derive(Copy, Clone, Debug)]
 enum Operand {
     R8(Reg8),
@@ -472,7 +472,28 @@ ima = {:04X}\t rom = {:04X}
             (R16(r), D16 )  => {
                 let v = self.fetch_word(mmu);
                 self.set_r16(r, v);
-            }, 
+            },
+            (R16(r), R16(l)) => { // LD SP, HL | LD HL, SP+8
+                if matches!(r, HL) && matches!(l, SP_PLUS_S8){
+                    let sp = self.sp;
+                    let offset = self.fetch_byte(mmu) as i8;
+                    let result = sp.wrapping_add_signed(offset as i16);
+
+                    self.set_r16(r, result); 
+
+                    // Flags: Flags: 0 0 16-bit 16-bit
+                    self.set_flag_z(false);
+                    self.set_flag_n(false);
+
+                    self.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
+                    self.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
+
+                } else {
+                    let value = self.get_r16(l);
+                    self.set_r16(r, value); 
+
+                }
+                            },
             (RefA16, R8(r)) => {
                 let addr = self.fetch_word(mmu);
                 let reg = self.get_r8(r);
@@ -528,6 +549,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_addr(mmu, addr, value);
                 self.hl = self.hl.wrapping_sub(1);
             },
+            
             _=> panic!("Unimplemented LD case {:?} <- {:?}", dst, src)
         }
     }
@@ -2264,20 +2286,10 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = 0x0030; 
             }, 
             0xF8 => { // LD HL, SP+s8
-                let sp = self.sp;
-                let offset = self.fetch_byte(mmu) as i8;
-                let result = sp.wrapping_add_signed(offset as i16);
-                self.hl = result;
-
-                // Flags: Flags: 0 0 16-bit 16-bit
-                self.set_flag_z(false);
-                self.set_flag_n(false);
-
-                self.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
-                self.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
+                self.ld(mmu, R16(HL), R16(SP_PLUS_S8));
             },
             0xF9 => { // LD SP, HL
-                self.sp = self.hl;
+                self.ld(mmu, R16(SP), R16(HL));
             }
             0xFA => { // LD A, (a16)
                 self.ld(mmu, R8(A), RefA16);
