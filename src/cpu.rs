@@ -428,7 +428,7 @@ ima = {:04X}\t rom = {:04X}
 
 
     fn nop(&mut self) {}
-
+    
     fn ld(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
         match(dst, src) {
             (R8(r), D8) => {
@@ -553,6 +553,41 @@ ima = {:04X}\t rom = {:04X}
             _=> panic!("Unimplemented LD case {:?} <- {:?}", dst, src)
         }
     }
+
+     fn inc(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
+            match dst  {
+                R8(r) => { // INC R8 
+                    let old = self.get_r8(r);
+                    let new_val = old.wrapping_add(1);
+                    self.set_r8(r, new_val);
+
+                    // Z 0 8-bit -
+                    self.set_flag_z(new_val == 0);
+                    self.set_flag_n(false);
+                    self.set_flag_h((old & 0x0F) + 1 > 0x0F);
+                },
+                Ref16(r) => { // INC (HL)
+                    let addr = self.get_r16(r);
+                    let old = self.get_addr(mmu, addr);
+                    let new_val = old.wrapping_add(1);
+                    self.set_addr(mmu, addr, new_val);
+
+                    // Doing flags Z 0 8-bit -
+
+                    self.set_flag_z(new_val == 0);
+                    self.set_flag_n(false);
+                    self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+
+
+                }
+                R16(r) => { // INC R16
+                    let reg_value = self.get_r16(r).wrapping_add(1);
+                    self.set_r16(r, reg_value);
+                },
+                _=> panic!("Unimplemented INC case {:?}", dst)
+            }
+     }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -565,17 +600,10 @@ ima = {:04X}\t rom = {:04X}
 
             }
             0x03 => { //INC BC
-                self.bc = self.bc.wrapping_add(1);
+                self.inc(mmu, R16(BC));
             },
             0x04 => { // INC B
-                // Z 0 8-bit -
-                let old = self.get_b();
-                let new_val = old.wrapping_add(1);
-                self.set_b(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-
+                self.inc(mmu, R8(B));
             },
             0x05 => { // DEC B
                 //Flags: Z 1 8-bit -
@@ -623,14 +651,7 @@ ima = {:04X}\t rom = {:04X}
                 self.bc = self.bc.wrapping_sub(1);
             },
             0x0C => { // INC C
-                // Z 0 8-bit -
-                let old = self.get_c();
-                let new_val = old.wrapping_add(1);
-                self.set_c(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-
+                self.inc(mmu, R8(C)); 
             },
             0x0D => { // DEC C
                //              Z N H     C
@@ -670,17 +691,10 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, Ref16(DE), R8(A));
             },
             0x13 => { //INC DE
-                self.de = self.de.wrapping_add(1);
+                self.inc(mmu, R16(DE));
             },
             0x14 => { //INC D
-                //             Z N H     C
-                // Doing flags Z 0 8-bit -
-                let old = self.get_d();
-                let new_val = old.wrapping_add(1);
-                self.set_d(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+                self.inc(mmu, R8(D));
             },
             0x15 => { // DEC D
                 //Flags: Z 1 8-bit -
@@ -735,14 +749,7 @@ ima = {:04X}\t rom = {:04X}
                 self.de = self.de.wrapping_sub(1);
             },
             0x1C => { // INC E
-                //                   Z N H     C
-                // Doing flags Z 0 8-bit -
-                let old = self.get_e();
-                let new_val = old.wrapping_add(1);
-                self.set_e(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
+                self.inc(mmu, R8(E)); 
 
             },
             0x1D => { // DEC E
@@ -788,18 +795,11 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, AddrHL_INC, R8(A));
             },
             0x23 => { //INC HL
-                self.hl = self.hl.wrapping_add(1);
+                self.inc(mmu, R16(HL));
             },
             0x24 => { //INC H
-                //             Z N H     C
-                // Doing flags Z 0 8-bit -
-                let old = self.get_h();
-                let new_val = old.wrapping_add(1);
-                self.set_h(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
-            },
+                self.inc(mmu, R8(H));
+                            },
             0x25 => { // DEC H
                 //Flags: Z 1 8-bit -
                 let old:u8 = self.get_h();
@@ -871,15 +871,8 @@ ima = {:04X}\t rom = {:04X}
             0x2B => { //DEC HL
                 self.hl = self.hl.wrapping_sub(1);
             },
-            0x2C => { // INC L
-                // Z 0 8-bit -
-                let old = self.get_l();
-                let new_val = old.wrapping_add(1);
-                self.set_l(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-                
+            0x2C => { // INC L 
+                self.inc(mmu, R8(L)); 
             },
             0x2D => { // DEC L
                //              Z N H     C
@@ -919,17 +912,10 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x33 => { //INC SP
-                self.sp = self.sp.wrapping_add(1);
+                self.inc(mmu, R16(SP));
             },
             0x34 => { //INC (HL)
-                //             Z N H     C
-                // Doing flags Z 0 8-bit -
-                let old: u8 = self.get_addr(mmu, self.hl);
-                let new_val = old.wrapping_add(1);
-                self.set_addr(mmu, self.hl, new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+                self.inc(mmu, Ref16(HL));
             },
             0x35 => { // DEC (HL)
                 //Flags: Z 1 8-bit -
@@ -978,14 +964,7 @@ ima = {:04X}\t rom = {:04X}
                 self.sp = self.sp.wrapping_sub(1);
             },
             0x3C => { // INC A
-                // Z 0 8-bit -
-                let old = self.get_a();
-                let new_val = old.wrapping_add(1);
-                self.set_a(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-
+                self.inc(mmu, R8(A)); 
             },
             0x3D => { // DEC A
                //              Z N H     C
