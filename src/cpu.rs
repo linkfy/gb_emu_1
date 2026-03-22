@@ -573,12 +573,9 @@ ima = {:04X}\t rom = {:04X}
                     self.set_addr(mmu, addr, new_val);
 
                     // Doing flags Z 0 8-bit -
-
                     self.set_flag_z(new_val == 0);
                     self.set_flag_n(false);
                     self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
-
-
                 }
                 R16(r) => { // INC R16
                     let reg_value = self.get_r16(r).wrapping_add(1);
