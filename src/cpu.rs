@@ -585,6 +585,39 @@ ima = {:04X}\t rom = {:04X}
             }
      }
 
+     fn dec(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
+            match dst  {
+                R8(r) => { // DEC R8 
+                    let old = self.get_r8(r);
+                    let new_val = old.wrapping_sub(1);
+                    self.set_r8(r, new_val);
+                  
+                    //Flags: Z 1 8-bit -
+                    self.set_r8(r, new_val);
+                    self.set_flag_z(new_val == 0);
+                    self.set_flag_n(true);
+                    self.set_flag_h((old & 0x0F) == 0x0);
+                },
+                Ref16(r) => { // DEC (HL)
+                    let addr = self.get_r16(r);
+                    let old = self.get_addr(mmu, addr);
+                    let new_val = old.wrapping_sub(1);
+         
+                    //Flags: Z 1 8-bit -
+                    self.set_addr(mmu, self.hl, new_val);
+                    self.set_flag_z(new_val == 0);
+                    self.set_flag_n(true);
+                    self.set_flag_h((old & 0x0F) == 0x0);
+
+                },
+                R16(r) => { // DEC R16
+                    let reg_value = self.get_r16(r).wrapping_sub(1);
+                    self.set_r16(r, reg_value);
+                },               
+                _=> panic!("Unimplemented INC case {:?}", dst)
+            }
+     }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -603,14 +636,7 @@ ima = {:04X}\t rom = {:04X}
                 self.inc(mmu, R8(B));
             },
             0x05 => { // DEC B
-                //Flags: Z 1 8-bit -
-                let old:u8 = self.get_b();
-                let new_val = old.wrapping_sub(1);
-                self.set_b(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x0);
-
+                self.dec(mmu, R8(B));
             },
             0x06 => { // LD B, d8
                 self.ld(mmu,R8(B), D8);
@@ -645,21 +671,13 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(A), Ref16(BC));
             },
             0x0B => { //DEC BC
-                self.bc = self.bc.wrapping_sub(1);
+                self.dec(mmu, R16(BC));
             },
             0x0C => { // INC C
                 self.inc(mmu, R8(C)); 
             },
-            0x0D => { // DEC C
-               //              Z N H     C
-                // Doing flags Z 1 8-bit -
-                let old = self.get_c();
-                let new_val = old.wrapping_sub(1);
-                self.set_c(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
-
+            0x0D => { // DEC C 
+                self.dec(mmu, R8(C));
             },
             0x0E => { // LD c, d8
                 self.ld(mmu, R8(C), D8);
@@ -694,14 +712,7 @@ ima = {:04X}\t rom = {:04X}
                 self.inc(mmu, R8(D));
             },
             0x15 => { // DEC D
-                //Flags: Z 1 8-bit -
-                let old:u8 = self.get_d();
-                let new_val = old.wrapping_sub(1);
-                self.set_d(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x0);
-
+                self.dec(mmu, R8(D));
             },
             0x16 => { // LD D, d8
                 self.ld(mmu,R8(D), D8);
@@ -743,22 +754,14 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(A), Ref16(DE));
             },
             0x1B => { //DEC DE
-                self.de = self.de.wrapping_sub(1);
+                self.dec(mmu, R16(DE));
             },
             0x1C => { // INC E
                 self.inc(mmu, R8(E)); 
 
             },
             0x1D => { // DEC E
-               //              Z N H     C
-                // Doing flags Z 1 8-bit -
-                let old = self.get_e();
-                let new_val = old.wrapping_sub(1);
-                self.set_e(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
-
+                self.dec(mmu, R8(E));
             },
             0x1E => { // LD E, d8
                 self.ld(mmu, R8(E), D8);
@@ -797,15 +800,8 @@ ima = {:04X}\t rom = {:04X}
             0x24 => { //INC H
                 self.inc(mmu, R8(H));
                             },
-            0x25 => { // DEC H
-                //Flags: Z 1 8-bit -
-                let old:u8 = self.get_h();
-                let new_val = old.wrapping_sub(1);
-                self.set_h(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x0);
-
+            0x25 => { // DEC H 
+                self.dec(mmu, R8(H));
             },
             0x26 => { // LD H, d8
                 self.ld(mmu,R8(H), D8);
@@ -866,21 +862,13 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(A), AddrHL_INC);
             },
             0x2B => { //DEC HL
-                self.hl = self.hl.wrapping_sub(1);
+                self.dec(mmu, R16(HL));
             },
             0x2C => { // INC L 
                 self.inc(mmu, R8(L)); 
             },
             0x2D => { // DEC L
-               //              Z N H     C
-                // Doing flags Z 1 8-bit -
-                let old = self.get_l();
-                let new_val = old.wrapping_sub(1);
-                self.set_l(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
-
+                self.dec(mmu, R8(L));
             },
             0x2E => { // LD L, d8
                 self.ld(mmu, R8(L), D8);
@@ -915,13 +903,7 @@ ima = {:04X}\t rom = {:04X}
                 self.inc(mmu, Ref16(HL));
             },
             0x35 => { // DEC (HL)
-                //Flags: Z 1 8-bit -
-                let old: u8 = self.get_addr(mmu, self.hl);
-                let new_val = old.wrapping_sub(1);
-                self.set_addr(mmu, self.hl, new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x0);
+                self.dec(mmu, Ref16(HL));
             },
             0x36 => { // LD (HL), d8
                 self.ld(mmu, AddrHL, D8);
@@ -958,21 +940,13 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(A), AddrHL_DEC);
             },
             0x3B => { //DEC SP
-                self.sp = self.sp.wrapping_sub(1);
+                self.dec(mmu, R16(SP));
             },
             0x3C => { // INC A
                 self.inc(mmu, R8(A)); 
             },
             0x3D => { // DEC A
-               //              Z N H     C
-                // Doing flags Z 1 8-bit -
-                let old = self.get_a();
-                let new_val = old.wrapping_sub(1);
-                self.set_a(new_val);
-                self.set_flag_z(new_val == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((old & 0x0F) == 0x00);  // Was zero before substract? then is half carry
-
+                self.dec(mmu, R8(A));
             },
             0x3E => { // LD a, d8
                 self.ld(mmu, R8(A), D8);
