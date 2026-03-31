@@ -664,6 +664,46 @@ ima = {:04X}\t rom = {:04X}
             _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
          }
      }
+
+     fn adc(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
+         match (dst, src) {
+            (R8(dst), R8(src)) => {
+                let d = self.get_r8(dst);
+                let value = self.get_r8(src);
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+                
+                let sum = d as u16 + value as u16 + carry as u16;
+                let result = sum as u8;
+                self.set_r8(dst, result);
+
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
+                self.set_flag_c(sum > 0xFF);
+
+            },
+            (R8(dst), Ref16(src)) => { // ADC A, (HL)
+                let d = self.get_r8(dst);
+                let s = self.get_r16(src);
+                let src_value = self.get_addr(mmu, s);
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+                
+                let sum = d as u16 + src_value as u16 + carry as u16;
+                let result = sum as u8;
+                self.set_r8(dst, result);
+
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0x0F) + (src_value & 0x0F) + carry) > 0x0F);
+                self.set_flag_c(sum > 0xFF);
+
+            },
+            _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
+         }
+     }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1200,124 +1240,28 @@ ima = {:04X}\t rom = {:04X}
                 self.add(mmu, R8(A), R8(A));
             },
             0x88 => { // ADC A, B
-                let a = self.get_a();
-                let value = self.get_b();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(B));
             },
             0x89 => { // ADC A, C
-                let a = self.get_a();
-                let value = self.get_c();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(C));
             },
             0x8A => { // ADC A, D
-                let a = self.get_a();
-                let value = self.get_d();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(D));
             },
             0x8B => { // ADC A, E
-                let a = self.get_a();
-                let value = self.get_e();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(E));
             },
             0x8C => { // ADC A, H
-                let a = self.get_a();
-                let value = self.get_h();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(H));
             },
             0x8D => { // ADC A, L
-                let a = self.get_a();
-                let value = self.get_l();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(L));
             },
             0x8E => { // ADC A, (HL)
-                let a = self.get_a();
-                let value = self.get_addr(mmu, self.hl);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), Ref16(HL)); 
             },
             0x8F => { // ADC A, A
-                let a = self.get_a();
-                let value = self.get_a();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sum = a as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
+                self.adc(mmu, R8(A), R8(A));
             },
             0x90 => { // SUB B
                 let a = self.get_a();
