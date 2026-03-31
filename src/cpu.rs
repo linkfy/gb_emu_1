@@ -618,6 +618,52 @@ ima = {:04X}\t rom = {:04X}
             }
      }
 
+     fn add(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
+         match (dst, src){
+            (R16(dst), R16(src)) => { // ADD HL, BC -> (destination, source)
+                let d = self.get_r16(dst);
+                let s = self.get_r16(src);
+                let result = d.wrapping_add(s);
+                
+                //Flags: - 0 16-bit 16-bit
+                self.set_flag_n(false);
+                self.set_flag_h( ((d & 0x0FFF) + (s & 0x0FFF)) > 0x0FFF);
+                self.set_flag_c( (d as u32) + (s as u32) > 0xFFFF);
+                
+                // Add after setting flags
+                self.set_r16(dst, result);
+            }, 
+            (R8(dst), R8(src)) => {
+                let d = self.get_r8(dst);
+                let value = self.get_r8(src);
+                let result = d.wrapping_add(value);
+                self.set_r8(dst, result);
+
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0x0F) + (value & 0x0F)) > 0xF);
+                self.set_flag_c((d as u16 + value as u16) > 0xFF);
+
+            },
+            (R8(dst), Ref16(src)) => { // ADD A, (HL)
+                let d = self.get_r8(dst);
+                let s = self.get_r16(src);
+                let src_value = self.get_addr(mmu, s);
+                let result = d.wrapping_add(src_value);
+                self.set_r8(dst, result);
+                
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0x0F) + (src_value & 0x0F)) > 0xF);
+                self.set_flag_c((d as u16 + src_value as u16) > 0xFF);
+
+                
+            },
+            _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
+         }
+     }
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -656,16 +702,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, RefA16, R16(SP));
             },
             0x09 => { // ADD HL, BC
-                let hl = self.hl;
-                let bc = self.bc;
-                let result= self.hl.wrapping_add(bc);
-                
-                //Flags: - 0 16-bit 16-bit
-                self.set_flag_n(false);
-                self.set_flag_h( ((hl & 0x0FFF) + (bc & 0x0FFF)) > 0x0FFF);
-                self.set_flag_c( (hl as u32) + (bc as u32) > 0xFFFF);
-                
-                self.hl = result;                
+                self.add(mmu, R16(HL), R16(BC));
             },
             0x0A => { // LD A, (BC)
                 self.ld(mmu, R8(A), Ref16(BC));
@@ -739,16 +776,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x19 => { // ADD HL, DE
-                let hl = self.hl;
-                let de = self.de;
-                let result= self.hl.wrapping_add(de);
-                
-                //Flags: - 0 16-bit 16-bit
-                self.set_flag_n(false);
-                self.set_flag_h( ((hl & 0x0FFF) + (de & 0x0FFF)) > 0x0FFF);
-                self.set_flag_c( (hl as u32) + (de as u32) > 0xFFFF);
-                
-                self.hl = result;                
+                self.add(mmu, R16(HL), R16(DE));
             },
             0x1A => { // LD A, (DE)
                 self.ld(mmu, R8(A), Ref16(DE));
@@ -848,15 +876,7 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0x29 => { // ADD HL, HL
-                let hl = self.hl;
-                let result= self.hl.wrapping_add(hl);
-                
-                //Flags: - 0 16-bit 16-bit
-                self.set_flag_n(false);
-                self.set_flag_h( ((hl & 0x0FFF) + (hl & 0x0FFF)) > 0x0FFF);
-                self.set_flag_c( (hl as u32) + (hl as u32) > 0xFFFF);
-                
-                self.hl = result;                
+                self.add(mmu, R16(HL), R16(HL));
             },
             0x2A => { // LD A, (HL+)
                 self.ld(mmu, R8(A), AddrHL_INC);
@@ -925,16 +945,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x39 => { // ADD HL, SP
-                let hl = self.hl;
-                let sp: u16 = self.sp;
-                let result= self.hl.wrapping_add(sp);
-                
-                //Flags: - 0 16-bit 16-bit
-                self.set_flag_n(false);
-                self.set_flag_h( ((hl & 0x0FFF) + (sp & 0x0FFF)) > 0x0FFF);
-                self.set_flag_c( (hl as u32) + (sp as u32) > 0xFFFF);
-                
-                self.hl = result;                
+                self.add(mmu, R16(HL), R16(SP));
             },
             0x3A => {// LD A, (HL-)
                 self.ld(mmu, R8(A), AddrHL_DEC);
@@ -1165,100 +1176,28 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, R8(A), R8(A));
             },
             0x80 => { // ADD A, B
-                let a = self.get_a();
-                let value = self.get_b();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(B));
             },
             0x81 => { // ADD A, C
-                let a = self.get_a();
-                let value = self.get_c();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(C));
             },
             0x82 => { // ADD A, D
-                let a = self.get_a();
-                let value = self.get_d();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(D));
             },
             0x83 => { // ADD A, E
-                let a = self.get_a();
-                let value = self.get_e();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(E));
             },
-            0x84 => { // ADD A, H
-                let a = self.get_a();
-                let value = self.get_h();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+            0x84 => { // ADD A, H 
+                self.add(mmu, R8(A), R8(H));
             },
             0x85 => { // ADD A, L
-                let a = self.get_a();
-                let value = self.get_l();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(L));
             },
             0x86 => { // ADD A, (HL)
-                let a = self.get_a();
-                let value = self.get_addr(mmu, self.hl);
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), Ref16(HL));
             },
             0x87 => { // ADD A, A
-                let a = self.get_a();
-                let value = self.get_a();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), R8(A));
             },
             0x88 => { // ADC A, B
                 let a = self.get_a();
