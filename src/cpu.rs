@@ -700,10 +700,43 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(sum > 0xFF);
 
             },
-            _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
+            _=> panic!("Unimplemented ADC case {:?}, {:?}", dst, src),
          }
      }
 
+    fn sub(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
+        match dst {
+            R8(dst) => {
+                let a = self.get_r8(A);               
+                let value = self.get_r8(dst);
+                let result = a.wrapping_sub(value);
+                self.set_r8(A, result);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+     
+            },
+
+            Ref16(dst) => {
+                let a = self.get_r8(A);               
+                let addr = self.get_r16(dst);
+                let value = self.get_addr(mmu, addr);
+                let result = a.wrapping_sub(value);
+                self.set_r8(A, result);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+
+            },
+            _ => panic!("Unimplemented SUB case {:?}", dst),
+        }
+    }
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1264,100 +1297,28 @@ ima = {:04X}\t rom = {:04X}
                 self.adc(mmu, R8(A), R8(A));
             },
             0x90 => { // SUB B
-                let a = self.get_a();
-                let value = self.get_b();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(B));
             },
             0x91 => { // SUB C
-                let a = self.get_a();
-                let value = self.get_c();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(C));
             },
             0x92 => { // SUB D
-                let a = self.get_a();
-                let value = self.get_d();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(D));
             },
             0x93 => { // SUB E
-                let a = self.get_a();
-                let value = self.get_e();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(E));
             },
             0x94 => { // SUB H
-                let a = self.get_a();
-                let value = self.get_h();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(H));
             },
             0x95 => { // SUB L
-                let a = self.get_a();
-                let value = self.get_l();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(L));
             },
             0x96 => { // SUB (HL)
-                let a = self.get_a();
-                let value = self.get_addr(mmu, self.hl);
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, Ref16(HL));
             },
             0x97 => { // SUB A
-                let a = self.get_a();
-                let value = self.get_a();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
+                self.sub(mmu, R8(A));
             },
             0x98 => { // SBC A, B
                 let a = self.get_a();
