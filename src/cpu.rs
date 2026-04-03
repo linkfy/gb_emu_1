@@ -780,6 +780,41 @@ ima = {:04X}\t rom = {:04X}
             _=> panic!("Unimplemented SBC case {:?}, {:?}", dst, src),
         }
     }
+
+    fn and(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let a = self.get_r8(A);               
+                let value = self.get_r8(src);
+                let result = a & value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 1 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+                self.set_flag_c(false);
+     
+            },
+
+            Ref16(src) => { // AND (HL)
+                let a = self.get_r8(A);               
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let result = a & value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 1 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+                self.set_flag_c(false);
+
+            },
+            _ => panic!("Unimplemented AND case {:?}", src),
+        }
+    }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1388,84 +1423,28 @@ ima = {:04X}\t rom = {:04X}
                 self.sbc(mmu, R8(A), R8(A));
             },
             0xA0 => { // AND B
-                let a = self.get_a();
-                let result = a & self.get_b();
-                self.set_a(result);
-
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(B));
             },
             0xA1 => { // AND C
-                let a = self.get_a();
-                let result = a & self.get_c();
-                self.set_a(result);
-
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(C));
             },
             0xA2 => { // AND D
-                let a = self.get_a();
-                let result = a & self.get_d();
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(D));
             },
             0xA3 => { // AND E
-                let a = self.get_a();
-                let result = a & self.get_e();
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(E));
             },
             0xA4 => { // AND H
-                let a = self.get_a();
-                let result = a & self.get_h();
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(H));
             },
             0xA5 => { // AND L
-                let a = self.get_a();
-                let result = a & self.get_l();
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+                self.and(mmu, R8(L));
             },
             0xA6 => { // AND (HL)
-                let a = self.get_a();
-                let result = a & self.get_addr(mmu, self.hl);
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+               self.and(mmu, Ref16(HL)); 
             },
-            0xA7 => { // AND A
-                let a = self.get_a();
-                let result = a & self.get_a();
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
+            0xA7 => { // AND A 
+                self.and(mmu, R8(A));
             },
             0xA8 => { // XOR B
                 // Flags: Z 0 0 0
