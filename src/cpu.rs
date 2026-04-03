@@ -815,6 +815,41 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
+
+    fn xor(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let a = self.get_r8(A);               
+                let value = self.get_r8(src);
+                let result = a ^ value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+     
+            },
+
+            Ref16(src) => { // XOR (HL)
+                let a = self.get_r8(A);               
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let result = a ^ value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+
+            },
+            _ => panic!("Unimplemented XOR case {:?}", src),
+        }
+    }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1447,76 +1482,28 @@ ima = {:04X}\t rom = {:04X}
                 self.and(mmu, R8(A));
             },
             0xA8 => { // XOR B
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_b();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(B));
             },
             0xA9 => { // XOR C
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_c();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(C));
             },
             0xAA => { // XOR D
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_d();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(D));
             },
             0xAB => { // XOR E
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_e();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(E));
             },
             0xAC => { // XOR H
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_h();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(H));
             },
             0xAD => { // XOR L
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_l();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(L));
             },
             0xAE => { // XOR (HL)
-                let value = self.get_addr(mmu, self.hl);
-                let result = self.get_a() ^ value;
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, Ref16(HL));  
             },
             0xAF => { // XOR A
-                // Flags: Z 0 0 0
-                let result = self.get_a() ^ self.get_a();
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);       
+                self.xor(mmu, R8(A));
             },
             0xB0 => { // OR B
                 self.set_a(self.get_a() | self.get_b());
