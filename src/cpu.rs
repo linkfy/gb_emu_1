@@ -850,6 +850,39 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
+    fn or(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let a = self.get_r8(A);               
+                let value = self.get_r8(src);
+                let result = a | value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+     
+            },
+
+            Ref16(src) => { // XOR (HL)
+                let a = self.get_r8(A);               
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let result = a | value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+
+            },
+            _ => panic!("Unimplemented OR case {:?}", src),
+        }
+    }
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1506,60 +1539,28 @@ ima = {:04X}\t rom = {:04X}
                 self.xor(mmu, R8(A));
             },
             0xB0 => { // OR B
-                self.set_a(self.get_a() | self.get_b());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(B));
             },
             0xB1 => { // OR C
-                self.set_a(self.get_a() | self.get_c());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(C));
             },
             0xB2 => { // OR D
-                self.set_a(self.get_a() | self.get_d());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(D));
             },
             0xB3 => { // OR E
-                self.set_a(self.get_a() | self.get_e());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(E));
             },
             0xB4 => { // OR H
-                self.set_a(self.get_a() | self.get_h());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(H));
             },
             0xB5 => { // OR L
-                self.set_a(self.get_a() | self.get_l());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(L));
             },
             0xB6 => { // OR (HL)
-                self.set_a(self.get_a() | self.get_addr(mmu, self.hl));
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, Ref16(HL));
             },
             0xB7 => { // OR A
-                self.set_a(self.get_a() | self.get_a());
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.or(mmu, R8(A));
             },
             0xB8 => { // CP B
                 let a = self.get_a();
