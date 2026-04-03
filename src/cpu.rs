@@ -704,11 +704,11 @@ ima = {:04X}\t rom = {:04X}
          }
      }
 
-    fn sub(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
-        match dst {
-            R8(dst) => {
+    fn sub(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
                 let a = self.get_r8(A);               
-                let value = self.get_r8(dst);
+                let value = self.get_r8(src);
                 let result = a.wrapping_sub(value);
                 self.set_r8(A, result);
 
@@ -720,9 +720,9 @@ ima = {:04X}\t rom = {:04X}
      
             },
 
-            Ref16(dst) => {
+            Ref16(src) => {
                 let a = self.get_r8(A);               
-                let addr = self.get_r16(dst);
+                let addr = self.get_r16(src);
                 let value = self.get_addr(mmu, addr);
                 let result = a.wrapping_sub(value);
                 self.set_r8(A, result);
@@ -734,7 +734,50 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(a < value);
 
             },
-            _ => panic!("Unimplemented SUB case {:?}", dst),
+            _ => panic!("Unimplemented SUB case {:?}", src),
+        }
+    }
+
+    fn sbc(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
+        match (dst, src) {
+
+            (R8(dst), R8(src)) => { // SBC A, B
+                let a = self.get_r8(dst);               
+                let value = self.get_r8(src);
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+
+                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+                let result = sub as u8;
+                self.set_r8(dst, result);
+                
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                // Half-borrow: niibble low of A < nibble low of value + carry
+                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+                // Global Borrow A < value + carry
+                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+            },
+            (R8(dst), Ref16(src)) => { // SBC A, (HL)
+                let a = self.get_r8(dst);               
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+
+                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+                let result = sub as u8;
+                self.set_r8(dst, result);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                // Half-borrow: niibble low of A < nibble low of value + carry
+                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+                // Global Borrow A < value + carry
+                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+
+            },
+            _=> panic!("Unimplemented SBC case {:?}, {:?}", dst, src),
         }
     }
     
@@ -1321,140 +1364,28 @@ ima = {:04X}\t rom = {:04X}
                 self.sub(mmu, R8(A));
             },
             0x98 => { // SBC A, B
-                let a = self.get_a();
-                let value = self.get_b();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(B));
             },
             0x99 => { // SBC A, C
-                let a = self.get_a();
-                let value = self.get_c();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(C));
             },
             0x9A => { // SBC A, D
-                let a = self.get_a();
-                let value = self.get_d();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(D));
             },
             0x9B => { // SBC A, E
-                let a = self.get_a();
-                let value = self.get_e();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(E));
             },
             0x9C => { // SBC A, H
-                let a = self.get_a();
-                let value = self.get_h();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(H));
             },
             0x9D => { // SBC A, L
-                let a = self.get_a();
-                let value = self.get_l();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(L));
             },
             0x9E => { // SBC A, (HL)
-                let a = self.get_a();
-                let value = self.get_addr(mmu, self.hl);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), Ref16(HL)); 
             },
             0x9F => { // SBC A, A
-                let a = self.get_a();
-                let value = self.get_a();
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_a(result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+                self.sbc(mmu, R8(A), R8(A));
             },
             0xA0 => { // AND B
                 let a = self.get_a();
