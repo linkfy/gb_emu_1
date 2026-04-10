@@ -658,8 +658,21 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h(((d & 0x0F) + (src_value & 0x0F)) > 0xF);
                 self.set_flag_c((d as u16 + src_value as u16) > 0xFF);
+ 
+            },
+            (R8(dst), D8) => {
+                //Flags: Z 0 8-bit 8-bit
+                let d = self.get_r8(dst);
+                let value = self.fetch_byte(mmu);
+                let result = d.wrapping_add(value);
+                self.set_r8(dst, result);
 
-                
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0xF) + (value & 0xF)) > 0xF);
+                self.set_flag_c((d as u16 + value as u16) > 0xFF);
+
             },
             _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
          }
@@ -700,6 +713,22 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(sum > 0xFF);
 
             },
+            (R8(dst), D8) => {
+
+                let value = self.fetch_byte(mmu);
+                let d = self.get_r8(dst);
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+                
+                let sum = d as u16 + value as u16 + carry as u16;
+                let result = sum as u8;
+                self.set_r8(dst, result);
+
+                // Flags: Z 0 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
+                self.set_flag_c(sum > 0xFF);
+            },
             _=> panic!("Unimplemented ADC case {:?}, {:?}", dst, src),
          }
      }
@@ -733,6 +762,19 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((a & 0x0F) < (value & 0x0F));
                 self.set_flag_c(a < value);
 
+            },
+            D8 => {
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(A);               
+                let result = a.wrapping_sub(value);
+                self.set_r8(A, result);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
+                
             },
             _ => panic!("Unimplemented SUB case {:?}", src),
         }
@@ -777,6 +819,24 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c((a as u16) < (value as u16 + carry as u16));
 
             },
+            (R8(dst), D8) => {
+
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(dst);               
+                let carry = if self.get_flag_c() {1u8} else {0u8};
+
+                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+                let result = sub as u8;
+                self.set_r8(dst, result);
+
+                 // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                // Half-borrow: niibble low of A < nibble low of value + carry
+                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+                // Global Borrow A < value + carry
+                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
+            },
             _=> panic!("Unimplemented SBC case {:?}, {:?}", dst, src),
         }
     }
@@ -810,6 +870,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
                 self.set_flag_c(false);
 
+            },
+            D8 => {
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(A);               
+                let result = a & value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 1 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(true);
+                self.set_flag_c(false); 
             },
             _ => panic!("Unimplemented AND case {:?}", src),
         }
@@ -846,6 +918,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);  
 
             },
+            D8 => {
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(A);               
+                let result = a ^ value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+            },
             _ => panic!("Unimplemented XOR case {:?}", src),
         }
     }
@@ -880,6 +964,18 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(false);  
 
             },
+            D8 => {
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(A);               
+                let result = a | value;
+                self.set_r8(A, result);
+
+                // Flags: Z 0 0 0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);  
+            },
             _ => panic!("Unimplemented OR case {:?}", src),
         }
     } 
@@ -911,6 +1007,17 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h((a & 0x0F) < (value & 0x0F));
                 self.set_flag_c(a < value);
 
+            },
+            D8 => {
+                let value = self.fetch_byte(mmu);
+                let a = self.get_r8(A);               
+                let result = a.wrapping_sub(value);
+
+                // Flags: Z 1 8-bit 8-bit
+                self.set_flag_z(result == 0);
+                self.set_flag_n(true);
+                self.set_flag_h((a & 0x0F) < (value & 0x0F));
+                self.set_flag_c(a < value);
             },
             _ => panic!("Unimplemented CP case {:?}", src),
         }
@@ -1657,18 +1764,7 @@ ima = {:04X}\t rom = {:04X}
                 self.push_word_stack(mmu, self.bc);
             },
             0xC6 => { //ADD A, d8
-                
-                //Flags: Z 0 8-bit 8-bit
-                let value = self.fetch_byte(mmu);
-                let a = self.get_a();
-                let result = a.wrapping_add(value);
-                self.set_a(result);
-
-                // Flags
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((a & 0xF) + (value & 0xF)) > 0xF);
-                self.set_flag_c((a as u16 + value as u16) > 0xFF);
+                self.add(mmu, R8(A), D8); 
 
             },
             0xC7 => { // RST 0
@@ -1719,16 +1815,7 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = addr;
             },
             0xCE => { // ADC A, d8
-                let value = self.fetch_byte(mmu);
-                let a = self.get_a();
-                let carry = self.get_flag_c() as u8;
-                let result = a.wrapping_add(value).wrapping_add(carry);
-                self.set_a(result);
-                
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h((( a & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c((a as u16) + (value as u16) + (carry as u16) > 0xFF);
+                self.adc(mmu, R8(A), D8);
             },
             0xCF => { // RST 1
                 self.push_word_stack(mmu, self.pc);
@@ -1770,16 +1857,7 @@ ima = {:04X}\t rom = {:04X}
 
             }
             0xD6 => { // SUB d8
-                // Flags: Z 1 8-bit 8-bit
-                let value = self.fetch_byte(mmu);
-                let a = self.get_a();
-                let result = a.wrapping_sub(value);
-                self.set_a(result);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-
+               self.sub(mmu, D8); 
             },
             0xD7 => { // RST 2
                 self.push_word_stack(mmu, self.pc);
@@ -1821,23 +1899,7 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0xDE => { // SBC a, d8
-                let value = self.fetch_byte(mmu);
-                let a = self.get_a();
-                let carry = if self.get_flag_c() { 1 } else { 0 };
-                let result = a
-                                .wrapping_sub(value)
-                                .wrapping_sub(carry);
-                
-
-                //flags Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h(((a ^ value ^ result) & 0x10) != 0);
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
-
-                self.set_a(result);
-
-                
+                self.sbc(mmu,R8(A), D8);                
             },
             0xDF => { // RST 3
                 self.push_word_stack(mmu, self.pc);
@@ -1856,14 +1918,7 @@ ima = {:04X}\t rom = {:04X}
                 self.push_word_stack(mmu, self.hl);
             },
             0xE6 => { // AND d8
-                let value = self.fetch_byte(mmu);
-                self.set_a(self.get_a() & value);
-                // Flags: Z 0 1 0
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
-
+               self.and(mmu, D8); 
             },
             0xE7 => { // RST 4
                 self.push_word_stack(mmu, self.pc);
@@ -1890,14 +1945,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu, RefA16, R8(A));
             },
             0xEE => { // XOR d8
-                let value = self.fetch_byte(mmu);
-                self.set_a(self.get_a() ^ value);
-                // Flags: Z 0 0 0
-                self.set_flag_z(self.get_a() == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false); 
-
+                self.xor(mmu, D8);
             },
             0xEF => { // RST 5
                 self.push_word_stack(mmu, self.pc);
@@ -1922,16 +1970,7 @@ ima = {:04X}\t rom = {:04X}
                 self.push_word_stack(mmu, self.af & 0xFFF0);
             },
             0xF6 => { // OR d8
-                let value = self.fetch_byte(mmu);
-                let result = self.get_a() | value;
-
-                self.set_a(result);
-
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
-            
+                self.or(mmu, D8); 
             },
             0xF7 => { // RST 6
                 self.push_word_stack(mmu, self.pc);
@@ -1950,13 +1989,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ei_pending = true;
             },
             0xFE => { // CP d8
-                let value = self.fetch_byte(mmu);
-                let a = self.get_a();
-                let result = a.wrapping_sub(value);
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h( (a & 0x0F) < (value & 0x0F) );
-                self.set_flag_c(a < value);
+                self.cp(mmu, D8); 
             },
             0xFF => { // RST 7
                 self.push_word_stack(mmu, self.pc);
