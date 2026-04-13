@@ -1264,7 +1264,7 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
-   fn swap(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+    fn swap(&mut self, mmu: &mut MMU<'a>, src: Operand) {
         match src {
             R8(src) => {
                 let value = self.get_r8(src);
@@ -1293,6 +1293,39 @@ ima = {:04X}\t rom = {:04X}
             _ => panic!("Unimplemented SWAP case {:?}", src),
         }
     }
+
+    fn srl(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let old = self.get_r8(src);
+                let carry = (old & 0x1) != 0;
+                let value = old >> 1;
+                self.set_r8(src, value);
+                
+                // Flags Z 0 0 R0 
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let old = self.get_addr(mmu, addr);
+                let carry = (old & 0x1) != 0;
+                let value = old >> 1;
+                self.set_addr(mmu, addr, value);
+                
+                // Flags Z 0 0 R0 
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);            
+            }
+            _ => panic!("Unimplemented SRL case {:?}", src),
+        }
+    }
+
 
 
 
@@ -2443,84 +2476,28 @@ ima = {:04X}\t rom = {:04X}
                 self.swap(mmu, R8(A));
             },
             0x38 => { // SRL B 
-                let old = self.get_b();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_b(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(B));
             },
             0x39 => { // SRL C
-                let old = self.get_c();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_c(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(C));
             },
             0x3A => { // SRL D
-                let old = self.get_d();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_d(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(D));
             },
             0x3B => { // SRL E
-                let old = self.get_e();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_e(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(E));
             },
             0x3C => { // SRL H
-                let old = self.get_h();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_h(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(H));
             },
             0x3D => { // SRL L
-                let old = self.get_l();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_l(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(L));
             },
             0x3E => { // SRL (HL)
-                let old = self.get_addr(mmu, self.hl);
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_addr(mmu, self.hl, value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, Ref16(HL));
             },
             0x3F => { // SRL A
-                let old = self.get_a();
-                let carry = (old & 0x01) != 0;
-                let value = old >> 1;
-                self.set_a(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.srl(mmu, R8(A));
             },
             0x40 => { // Bit 0
                 // flags  !rbit 0 1 -
