@@ -1346,12 +1346,24 @@ ima = {:04X}\t rom = {:04X}
                 }
                 _ => panic!("Unimplemented BIT case {:?}, {:?}", bt, reg),
             }
-
     }
 
-
-
-
+    fn res(&mut self, mmu: &mut MMU<'a>, n: u8, reg: Operand) {
+            match reg {
+                R8(reg) => {
+                    let r = self.get_r8(reg);
+                    let value = r & !(1 << n);
+                    self.set_r8(reg, value);
+                },
+                Ref16(reg) => {
+                    let addr = self.get_r16(reg);
+                    let r = self.get_addr(mmu, addr);
+                    let value = r & !(1 << n);
+                    self.set_addr(mmu, addr, value);
+                }
+                _ => panic!("Unimplemented RES case {:?}, {:?}", n, reg),
+            }
+    }
 
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
@@ -2723,260 +2735,196 @@ ima = {:04X}\t rom = {:04X}
                 self.bit(mmu, 7, R8(A));
             },
             0x80 => { // RES 0
-                let value = self.get_b() & !(1 << 0);
-                self.set_b(value);
+                self.res(mmu, 0, R8(B));
             },
             0x81 => { 
-                let value = self.get_c() & !(1 << 0);
-                self.set_c(value);
+               self.res(mmu, 0, R8(C)); 
             },
             0x82 => { 
-                let value = self.get_d() & !(1 << 0);
-                self.set_d(value);
+               self.res(mmu, 0, R8(D)); 
             },
             0x83 => { 
-                let value = self.get_e() & !(1 << 0);
-                self.set_e(value);
+               self.res(mmu, 0, R8(E)); 
             },
             0x84 => { 
-                let value = self.get_h() & !(1 << 0);
-                self.set_h(value);
+               self.res(mmu, 0, R8(H)); 
             },
             0x85 => { 
-                let value = self.get_l() & !(1 << 0);
-                self.set_l(value);
+               self.res(mmu, 0, R8(L)); 
             },
             0x86 => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 0);
-                self.set_addr(mmu, self.hl, value);
+                self.res(mmu, 0, Ref16(HL));
             },
             0x87 => { 
-                let value = self.get_a() & !(1 << 0);
-                self.set_a(value);
+               self.res(mmu, 0, R8(A)); 
             },
             0x88 => { // RES 1
-                let value = self.get_b() & !(1 << 1);
-                self.set_b(value);
+               self.res(mmu, 1, R8(B)); 
             },
             0x89 => { 
-                let value = self.get_c() & !(1 << 1);
-                self.set_c(value);
+               self.res(mmu, 1, R8(C)); 
             },
             0x8A => { 
-                let value = self.get_d() & !(1 << 1);
-                self.set_d(value);
+               self.res(mmu, 1, R8(D)); 
             },
             0x8B => { 
-                let value = self.get_e() & !(1 << 1);
-                self.set_e(value);
+               self.res(mmu, 1, R8(E)); 
             },
             0x8C => { 
-                let value = self.get_h() & !(1 << 1);
-                self.set_h(value);
+               self.res(mmu, 1, R8(H)); 
             },
             0x8D => { 
-                let value = self.get_l() & !(1 << 1);
-                self.set_l(value);
+               self.res(mmu, 1, R8(L)); 
             },
             0x8E => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 1);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 1, Ref16(HL)); 
             },
             0x8F => { 
-                let value = self.get_a() & !(1 << 1);
-                self.set_a(value);
+               self.res(mmu, 1, R8(A)); 
             },
             0x90 => { // RES 2
-                let value = self.get_b() & !(1 << 2);
-                self.set_b(value);
+               self.res(mmu, 2, R8(B));
             },
             0x91 => { 
-                let value = self.get_c() & !(1 << 2);
-                self.set_c(value);
+               self.res(mmu, 2, R8(C));
             },
             0x92 => { 
-                let value = self.get_d() & !(1 << 2);
-                self.set_d(value);
+               self.res(mmu, 2, R8(D));
             },
             0x93 => { 
-                let value = self.get_e() & !(1 << 2);
-                self.set_e(value);
+               self.res(mmu, 2, R8(E));
             },
             0x94 => { 
-                let value = self.get_h() & !(1 << 2);
-                self.set_h(value);
+               self.res(mmu, 2, R8(H));
             },
             0x95 => { 
-                let value = self.get_l() & !(1 << 2);
-                self.set_l(value);
+               self.res(mmu, 2, R8(L));
             },
             0x96 => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 2);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 2, Ref16(HL));
             },
             0x97 => { 
-                let value = self.get_a() & !(1 << 2);
-                self.set_a(value);
+               self.res(mmu, 2, R8(A));
             },
             0x98 => { // RES 3
-                let value = self.get_b() & !(1 << 3);
-                self.set_b(value);
+               self.res(mmu, 3, R8(B)); 
             },
             0x99 => { 
-                let value = self.get_c() & !(1 << 3);
-                self.set_c(value);
+               self.res(mmu, 3, R8(C)); 
             },
             0x9A => { 
-                let value = self.get_d() & !(1 << 3);
-                self.set_d(value);
+               self.res(mmu, 3, R8(D)); 
             },
             0x9B => { 
-                let value = self.get_e() & !(1 << 3);
-                self.set_e(value);
+               self.res(mmu, 3, R8(E)); 
             },
             0x9C => { 
-                let value = self.get_h() & !(1 << 3);
-                self.set_h(value);
+               self.res(mmu, 3, R8(H)); 
             },
             0x9D => { 
-                let value = self.get_l() & !(1 << 3);
-                self.set_l(value);
+               self.res(mmu, 3, R8(L)); 
             },
             0x9E => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 3);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 3, Ref16(HL)); 
             },
             0x9F => { 
-                let value = self.get_a() & !(1 << 3);
-                self.set_a(value);
+               self.res(mmu, 3, R8(A)); 
             },
             0xA0 => { // RES 4
-                let value = self.get_b() & !(1 << 4);
-                self.set_b(value);
+               self.res(mmu, 4, R8(B)); 
             },
             0xA1 => { 
-                let value = self.get_c() & !(1 << 4);
-                self.set_c(value);
+               self.res(mmu, 4, R8(C)); 
             },
             0xA2 => { 
-                let value = self.get_d() & !(1 << 4);
-                self.set_d(value);
+               self.res(mmu, 4, R8(D)); 
             },
             0xA3 => { 
-                let value = self.get_e() & !(1 << 4);
-                self.set_e(value);
+               self.res(mmu, 4, R8(E)); 
             },
             0xA4 => { 
-                let value = self.get_h() & !(1 << 4);
-                self.set_h(value);
+               self.res(mmu, 4, R8(H)); 
             },
             0xA5 => { 
-                let value = self.get_l() & !(1 << 4);
-                self.set_l(value);
+               self.res(mmu, 4, R8(L)); 
             },
             0xA6 => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 4);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 4, Ref16(HL)); 
             },
             0xA7 => { 
-                let value = self.get_a() & !(1 << 4);
-                self.set_a(value);
+               self.res(mmu, 4, R8(A)); 
             },
             0xA8 => { // RES 5
-                let value = self.get_b() & !(1 << 5);
-                self.set_b(value);
+               self.res(mmu, 5, R8(B));
             },
             0xA9 => { 
-                let value = self.get_c() & !(1 << 5);
-                self.set_c(value);
+               self.res(mmu, 5, R8(C));
             },
             0xAA => { 
-                let value = self.get_d() & !(1 << 5);
-                self.set_d(value);
+               self.res(mmu, 5, R8(D));
             },
             0xAB => { 
-                let value = self.get_e() & !(1 << 5);
-                self.set_e(value);
+               self.res(mmu, 5, R8(E));
             },
             0xAC => { 
-                let value = self.get_h() & !(1 << 5);
-                self.set_h(value);
+               self.res(mmu, 5, R8(H));
             },
             0xAD => { 
-                let value = self.get_l() & !(1 << 5);
-                self.set_l(value);
+               self.res(mmu, 5, R8(L));
             },
             0xAE => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 5);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 5, Ref16(HL));
             },
             0xAF => { 
-                let value = self.get_a() & !(1 << 5);
-                self.set_a(value);
+               self.res(mmu, 5, R8(A));
             },
             0xB0 => { // RES 6
-                let value = self.get_b() & !(1 << 6);
-                self.set_b(value);
+               self.res(mmu, 6, R8(B)); 
             },
             0xB1 => { 
-                let value = self.get_c() & !(1 << 6);
-                self.set_c(value);
+               self.res(mmu, 6, R8(C)); 
             },
             0xB2 => { 
-                let value = self.get_d() & !(1 << 6);
-                self.set_d(value);
+               self.res(mmu, 6, R8(D)); 
             },
             0xB3 => { 
-                let value = self.get_e() & !(1 << 6);
-                self.set_e(value);
+               self.res(mmu, 6, R8(E)); 
             },
             0xB4 => { 
-                let value = self.get_h() & !(1 << 6);
-                self.set_h(value);
+               self.res(mmu, 6, R8(H)); 
             },
             0xB5 => { 
-                let value = self.get_l() & !(1 << 6);
-                self.set_l(value);
+               self.res(mmu, 6, R8(L)); 
             },
             0xB6 => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 6);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 6, Ref16(HL)); 
             },
             0xB7 => { 
-                let value = self.get_a() & !(1 << 6);
-                self.set_a(value);
+               self.res(mmu, 6, R8(A)); 
             },
             0xB8 => { // RES 7
-                let value = self.get_b() & !(1 << 7);
-                self.set_b(value);
+               self.res(mmu, 7, R8(B)); 
             },
             0xB9 => { 
-                let value = self.get_c() & !(1 << 7);
-                self.set_c(value);
+               self.res(mmu, 7, R8(C)); 
             },
             0xBA => { 
-                let value = self.get_d() & !(1 << 7);
-                self.set_d(value);
+               self.res(mmu, 7, R8(D)); 
             },
             0xBB => { 
-                let value = self.get_e() & !(1 << 7);
-                self.set_e(value);
+               self.res(mmu, 7, R8(E)); 
             },
             0xBC => { 
-                let value = self.get_h() & !(1 << 7);
-                self.set_h(value);
+               self.res(mmu, 7, R8(H)); 
             },
             0xBD => { 
-                let value = self.get_l() & !(1 << 7);
-                self.set_l(value);
+               self.res(mmu, 7, R8(L)); 
             },
             0xBE => { 
-                let value = self.get_addr(mmu, self.hl) & !(1 << 7);
-                self.set_addr(mmu, self.hl, value);
+               self.res(mmu, 7, Ref16(HL)); 
             },
             0xBF => { 
-                let value = self.get_a() & !(1 << 7);
-                self.set_a(value);
+               self.res(mmu, 7, R8(A)); 
             },
             0xC0 => { // SET 0
                 let value = self.get_b() | (1 << 0);
