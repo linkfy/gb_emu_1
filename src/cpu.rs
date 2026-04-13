@@ -1050,6 +1050,22 @@ ima = {:04X}\t rom = {:04X}
             _ => panic!("Unimplemented PUSH case {:?}", src),
         }
     } 
+
+    fn rst(&mut self, mmu: &mut MMU<'a>, value: u8) {
+        self.push_word_stack(mmu, self.pc);
+        match value {
+            0 => self.pc = 0x0000,
+            1 => self.pc = 0x0008,
+            2 => self.pc = 0x0010,
+            3 => self.pc = 0x0018,
+            4 => self.pc = 0x0020,
+            5 => self.pc = 0x0028,
+            6 => self.pc = 0x0030,
+            7 => self.pc = 0x0038,
+            _ => panic!("Unimplemented RST case {:?}", value),
+        }
+    }
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1796,8 +1812,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xC7 => { // RST 0
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0000; 
+                self.rst(mmu, 0);
             },
             0xC8=> { // RET Z
                 let z = self.get_flag_z();
@@ -1846,8 +1861,7 @@ ima = {:04X}\t rom = {:04X}
                 self.adc(mmu, R8(A), D8);
             },
             0xCF => { // RST 1
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0008; 
+                self.rst(mmu, 1);
             },
             0xD0 => { // RET NC
                 let carry = self.get_flag_c();
@@ -1888,8 +1902,7 @@ ima = {:04X}\t rom = {:04X}
                self.sub(mmu, D8); 
             },
             0xD7 => { // RST 2
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0010; 
+                self.rst(mmu, 2);
             },
             0xD8 => { // RET C
                 let c = self.get_flag_c();
@@ -1930,8 +1943,7 @@ ima = {:04X}\t rom = {:04X}
                 self.sbc(mmu,R8(A), D8);                
             },
             0xDF => { // RST 3
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0018; 
+                self.rst(mmu, 3);
             },
             0xE0 => { // LD (a8), A 
                self.ld(mmu, RefA8, R8(A)); 
@@ -1949,8 +1961,7 @@ ima = {:04X}\t rom = {:04X}
                self.and(mmu, D8); 
             },
             0xE7 => { // RST 4
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0020; 
+                self.rst(mmu, 4);
             },
             0xE8 => { // ADD SP, s8
                 let sp: u16 = self.sp;
@@ -1976,12 +1987,10 @@ ima = {:04X}\t rom = {:04X}
                 self.xor(mmu, D8);
             },
             0xEF => { // RST 5
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0028; 
+                self.rst(mmu, 5);
             },
             0xF0 => { // LD A, (a8)
                 self.ld(mmu, R8(A), RefA8);
-
             },
             0xF1 => { // POP AF
                 self.pop(mmu, R16(AF));
@@ -1999,8 +2008,7 @@ ima = {:04X}\t rom = {:04X}
                 self.or(mmu, D8); 
             },
             0xF7 => { // RST 6
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0030; 
+                self.rst(mmu, 6);
             }, 
             0xF8 => { // LD HL, SP+s8
                 self.ld(mmu, R16(HL), R16(SP_PLUS_S8));
@@ -2018,8 +2026,7 @@ ima = {:04X}\t rom = {:04X}
                 self.cp(mmu, D8); 
             },
             0xFF => { // RST 7
-                self.push_word_stack(mmu, self.pc);
-                self.pc = 0x0038; 
+                self.rst(mmu, 7);
             },
             _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
         }
