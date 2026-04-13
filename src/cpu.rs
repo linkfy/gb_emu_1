@@ -1230,6 +1230,40 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
+   fn sra(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let old = self.get_r8(src);
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                self.set_r8(src, value);
+                
+                // Flags Z 0 0 R0
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let old = self.get_addr(mmu, addr);
+                let carry = (old & 0x1) != 0;
+                let unchanged_bit = old & 0x80;
+                let value = (old >> 1) | unchanged_bit;
+                self.set_addr(mmu, addr, value);
+                
+                // Flags Z 0 0 R0
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }
+            _ => panic!("Unimplemented SRA case {:?}", src),
+        }
+    }
+
 
 
     
@@ -2330,108 +2364,28 @@ ima = {:04X}\t rom = {:04X}
                 self.sla(mmu, R8(A));
             },
             0x28 => { // SRA B
-                let old = self.get_b();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_b(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(B));
             }, 
             0x29 => { // SRA C
-                let old = self.get_c();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_c(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(C));
             }, 
             0x2A => { // SRA D
-                let old = self.get_d();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_d(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(D));
             }, 
             0x2B => { // SRA E
-                let old = self.get_e();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_e(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(E));
             }, 
             0x2C => { // SRA H
-                let old = self.get_h();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_h(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(H));
             }, 
             0x2D => { // SRA L
-                let old = self.get_l();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_l(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(L));
             }, 
             0x2E => { // SRA (HL)
-                let old = self.get_addr(mmu, self.hl);
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_addr(mmu, self.hl, value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, Ref16(HL));
             }, 
             0x2F => { // SRA A
-                let old = self.get_a();
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                
-                self.set_a(value);
-
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.sra(mmu, R8(A));
             }, 
             0x30 => { // SWAP B
                 let b = self.get_b();
