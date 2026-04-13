@@ -1097,6 +1097,37 @@ ima = {:04X}\t rom = {:04X}
     }
 
 
+    fn rrc(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let value = self.get_r8(src);
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_r8(src, result);
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let bit0 = value & 0x01;
+                let result = value >> 1 | (bit0 << 7);
+                self.set_addr(mmu, addr, result);
+
+                // Flags Z 0 0 B0
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit0 == 1);
+            }
+            _ => panic!("Unimplemented RRC case {:?}", src),
+        }
+    }
+
+
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -2099,92 +2130,28 @@ ima = {:04X}\t rom = {:04X}
                 self.rlc(mmu, R8(A));
             },
             0x08 => { // RRC B
-                let value = self.get_b();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_b(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(B));
             },
             0x09 => { // RRC C
-                let value = self.get_c();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_c(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(C));
             },
             0x0A => { // RRC D
-                let value = self.get_d();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_d(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(D));
             },
             0x0B => { // RRC E
-                let value = self.get_e();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_e(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(E));
             },
             0x0C => { // RRC H
-                let value = self.get_h();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_h(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(H));
             },
             0x0D => { // RRC L
-                let value = self.get_l();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_l(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(L));
             },
             0x0E => { // RRC (HL)
-                let value = self.get_addr(mmu, self.hl);
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_addr(mmu, self.hl, result);
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, Ref16(HL));
             },
             0x0F => { // RRC A
-                let value = self.get_a();
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_a(result); 
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
+                self.rrc(mmu, R8(A));
             },
             0x10 => { // RL B
                 let old = self.get_b();
