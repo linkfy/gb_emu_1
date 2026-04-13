@@ -1022,6 +1022,34 @@ ima = {:04X}\t rom = {:04X}
             _ => panic!("Unimplemented CP case {:?}", src),
         }
     }
+
+    fn pop(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
+        match dst {
+            R16(dst) => {
+                let mut value = self.pop_word_stack(mmu);
+                // Flags are only hi bits
+                if matches!(dst, Reg16::AF) {
+                    value &= 0xFFF0;
+                }
+                self.set_r16(dst, value);
+            },
+            _ => panic!("Unimplemented POP case {:?}", dst),
+        }
+    }
+
+    fn push(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R16(src) => {
+                let mut value = self.get_r16(src);
+                if matches!(src, Reg16::AF) {
+                    //  Flags only bits 4-7 ZNHC
+                    value &= 0xFFF0;
+                }
+                self.push_word_stack(mmu, value);
+            },
+            _ => panic!("Unimplemented PUSH case {:?}", src),
+        }
+    } 
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
@@ -1736,7 +1764,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xC1 => { // POP BC
-                self.bc = self.pop_word_stack(mmu);
+                self.pop(mmu, R16(BC));
             },
             0xC2 => { // JP NZ, a16
                 let addr: u16 = self.fetch_word(mmu);
@@ -1761,7 +1789,7 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0xC5 => { // PUSH BC
-                self.push_word_stack(mmu, self.bc);
+                self.push(mmu, R16(BC));
             },
             0xC6 => { //ADD A, d8
                 self.add(mmu, R8(A), D8); 
@@ -1831,7 +1859,7 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0xD1 => { // POP DE
-                self.de = self.pop_word_stack(mmu);
+                self.pop(mmu, R16(DE));
             },
             0xD2 => { // JP NC, a16
                 let addr: u16 = self.fetch_word(mmu);
@@ -1853,7 +1881,7 @@ ima = {:04X}\t rom = {:04X}
                 }
             },
             0xD5 => { // PUSH DE
-                self.push_word_stack(mmu, self.de);
+                self.push(mmu, R16(DE));
 
             }
             0xD6 => { // SUB d8
@@ -1908,14 +1936,14 @@ ima = {:04X}\t rom = {:04X}
             0xE0 => { // LD (a8), A 
                self.ld(mmu, RefA8, R8(A)); 
             },
-            0xE1 => { // POP H              L
-                self.hl = self.pop_word_stack(mmu);
+            0xE1 => { // POP HL
+                self.pop(mmu, R16(HL));
             },
             0xE2 => { // LD (C), A
                 self.ld(mmu, Ref8(C), R8(A));
             },
             0xE5 => { // PUSH HL
-                self.push_word_stack(mmu, self.hl);
+                self.push(mmu, R16(HL));
             },
             0xE6 => { // AND d8
                self.and(mmu, D8); 
@@ -1956,8 +1984,7 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0xF1 => { // POP AF
-                // Flags are only hi bits
-                self.af = self.pop_word_stack(mmu) & 0xFFF0;
+                self.pop(mmu, R16(AF));
             },
             0xF2 => { // LD A, (C)
                 self.ld(mmu, R8(A), Ref8(C));
@@ -1966,8 +1993,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ime = false;
             },
             0xF5 => { // PUSH AF
-                //  Flags only bits 4-7 ZNHC
-                self.push_word_stack(mmu, self.af & 0xFFF0);
+                self.push(mmu, R16(AF));
             },
             0xF6 => { // OR d8
                 self.or(mmu, D8); 
