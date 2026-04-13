@@ -1137,7 +1137,7 @@ ima = {:04X}\t rom = {:04X}
                 let value = (old << 1) | (carry_in);
                 self.set_r8(src, value);
                 
-                // Flags Z 0 0 B7
+                // Flags Z 0 0 R7
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
@@ -1152,15 +1152,50 @@ ima = {:04X}\t rom = {:04X}
                 let value = (old << 1) | (carry_in);
                 self.set_addr(mmu, addr, value);
                 
-                // Flags Z 0 0 B7
+                // Flags Z 0 0 R7
                 self.set_flag_z(value == 0);
                 self.set_flag_n(false);
                 self.set_flag_h(false);
                 self.set_flag_c(carry);
             }
-            _ => panic!("Unimplemented RRC case {:?}", src),
+            _ => panic!("Unimplemented RL case {:?}", src),
         }
     }
+
+    fn rr(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let old = self.get_r8(src);
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_r8(src, value);
+                
+                // Flags Z 0 0 R0
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let old = self.get_addr(mmu, addr);
+                let carry_in = if self.get_flag_c() {1} else {0};
+                let carry = (old & 0x01) != 0;
+                let value = (old >> 1) | (carry_in << 7);
+                self.set_addr(mmu, addr, value);
+                
+                // Flags Z 0 0 R0
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(carry);
+            }
+            _ => panic!("Unimplemented RR case {:?}", src),
+        }
+    }
+
 
 
     
@@ -2213,93 +2248,28 @@ ima = {:04X}\t rom = {:04X}
                 self.rl(mmu, R8(A));
             },
             0x18 => { // RR B 
-                let old = self.get_b();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-
-                self.set_b(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(B));
             },
             0x19 => { // RR C
-                let old = self.get_c();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_c(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(C));
             },
             0x1A => { // RR D
-                let old = self.get_d();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_d(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(D));
             },
             0x1B => { // RR E
-                let old = self.get_e();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_e(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(E));
             },
             0x1C => { // RR H
-                let old = self.get_h();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_h(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(H));
             },
             0x1D => { // RR L
-                let old = self.get_l();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_l(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(L));
             },
             0x1E => { // RR (HL)
-                let old = self.get_addr(mmu, self.hl);
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_addr(mmu, self.hl, value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, Ref16(HL));
             },
             0x1F => { // RR A
-                let old = self.get_a();
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_a(value);
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
+                self.rr(mmu, R8(A));
             },
             0x20 => { // SLA B 
                 let old = self.get_b();
