@@ -1326,6 +1326,29 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
+    fn bit(&mut self, mmu: &mut MMU<'a>, bt: u8, reg: Operand) {
+            match reg {
+                R8(reg) => {
+                    let value = self.get_r8(reg);
+                    self.set_flag_z((value & (1 << bt)) == 0);
+                    self.set_flag_n(false);
+                    self.set_flag_h(true);
+
+                },
+                Ref16(reg) => {
+                    let addr = self.get_r16(reg);
+                    // flags  !rbit 0 1 -
+                    let value = self.get_addr(mmu, addr);
+                    self.set_flag_z((value & (1 << bt)) == 0);
+                    self.set_flag_n(false);
+                    self.set_flag_h(true);
+   
+                }
+                _ => panic!("Unimplemented BIT case {:?}, {:?}", bt, reg),
+            }
+
+    }
+
 
 
 
@@ -2500,452 +2523,204 @@ ima = {:04X}\t rom = {:04X}
                 self.srl(mmu, R8(A));
             },
             0x40 => { // Bit 0
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(B));
             },
             0x41 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(C));
             },
             0x42 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(D));
             },
             0x43 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(E));
             },
             0x44 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(H));
             },
             0x45 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(L));
             },
             0x46 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, Ref16(HL));
             },
             0x47 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 0)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 0, R8(A));
             },
             0x48 => { // Bit 1
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(B));
             },
             0x49 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(C));
             },
             0x4A => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(D));
             },
             0x4B => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(E));
             },
             0x4C => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(H));
             },
             0x4D => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(L));
             },
             0x4E => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, Ref16(HL));
             },
             0x4F => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 1)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 1, R8(A));
             },
             0x50 => { // Bit 2
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(B));
             },
             0x51 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(C));
             },
             0x52 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(D));
             },
             0x53 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(E));
             },
             0x54 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(H));
             },
             0x55 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(L));
             },
             0x56 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, Ref16(HL));
             },
             0x57 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 2)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 2, R8(A));
             },
             0x58 => { // Bit 3
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(B));
             },
             0x59 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(C));
             },
             0x5A => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(D));
             },
             0x5B => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(E));
             },
             0x5C => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(H));
             },
             0x5D => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(L));
             },
             0x5E => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, Ref16(HL));
             },
             0x5F => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 3)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 3, R8(A));
             },
             0x60 => { // Bit 4
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(B));
             },
             0x61 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(C));
             },
             0x62 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(D));
             },
             0x63 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(E));
             },
             0x64 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(H));
             },
             0x65 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(L));
             },
             0x66 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, Ref16(HL));
             },
             0x67 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 4)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 4, R8(A));
             },
             0x68 => { // Bit 5
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(B)); 
             },
             0x69 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(C)); 
             },
             0x6A => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(D)); 
             },
             0x6B => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(E)); 
             },
             0x6C => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(H)); 
             },
             0x6D => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(L)); 
             },
             0x6E => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, Ref16(HL)); 
             },
             0x6F => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 5)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+               self.bit(mmu, 5, R8(A)); 
             },
              0x70 => { // Bit 6
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(B));
             },
             0x71 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(C));
             },
             0x72 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(D));
             },
             0x73 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(E));
             },
             0x74 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(H));
             },
             0x75 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(L));
             },
             0x76 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, Ref16(HL));
             },
             0x77 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 6)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                
+                self.bit(mmu, 6, R8(A));
             },
             0x78 => { // Bit 7
-                // flags  !rbit 0 1 -
-                let value = self.get_b();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(B));
             },
             0x79 => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_c();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(C));
             },
             0x7A => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_d();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(D));
             },
             0x7B => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_e();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(E));
             },
             0x7C => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_h();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(H));
             },
             0x7D => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_l();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(L));
             },
             0x7E => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_addr(mmu, self.hl);
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, Ref16(HL));
             },
             0x7F => { 
-                // flags  !rbit 0 1 -
-                let value = self.get_a();
-                self.set_flag_z((value & (1 << 7)) == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
+                self.bit(mmu, 7, R8(A));
             },
             0x80 => { // RES 0
                 let value = self.get_b() & !(1 << 0);
