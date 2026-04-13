@@ -1065,6 +1065,37 @@ ima = {:04X}\t rom = {:04X}
             _ => panic!("Unimplemented RST case {:?}", value),
         }
     }
+    
+    fn rlc(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let value = self.get_r8(src);
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_r8(src, result);
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let bit7 = (value & 0x80) >> 7;
+                let result = value << 1 | bit7;
+                self.set_addr(mmu, addr, result);
+
+                // Flags Z 0 0 B7
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(bit7 == 1);
+            }
+            _ => panic!("Unimplemented RLC case {:?}", src),
+        }
+    }
+
 
     
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
@@ -2044,100 +2075,28 @@ ima = {:04X}\t rom = {:04X}
         self.update_timer(mmu, instr.cycles as i16 - 2); // Delete the 2 Steps took again by 0xCB
         match opcode {
             0x00 => { // RLC B 
-                let value = self.get_b();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_b(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(B));
             },
             0x01 => { // RLC C
-                let value = self.get_c();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_c(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(C));
             },
             0x02 => { // RLC D
-                let value = self.get_d();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_d(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(D));
             },
             0x03 => { // RLC E
-                let value = self.get_e();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_e(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(E));
             },
             0x04 => { // RLC H
-                let value = self.get_h();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_h(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(H));
             },
             0x05 => { // RLC L
-                let value = self.get_l();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_l(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(L));
             },
             0x06 => { // RLC (HL)
-                let value = self.get_addr(mmu, self.hl);
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_addr(mmu, self.hl, result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, Ref16(HL));
             },
             0x07 => { // RLC A
-                let value = self.get_a();
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_a(result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-
+                self.rlc(mmu, R8(A));
             },
             0x08 => { // RRC B
                 let value = self.get_b();
