@@ -1264,6 +1264,37 @@ ima = {:04X}\t rom = {:04X}
         }
     }
 
+   fn swap(&mut self, mmu: &mut MMU<'a>, src: Operand) {
+        match src {
+            R8(src) => {
+                let value = self.get_r8(src);
+                let result = (value >> 4) | (value << 4);
+                self.set_r8(src, result);
+                
+                // Flags Z 0 0 0 
+                self.set_flag_z(result == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+
+            },
+            Ref16(src) => {
+                let addr = self.get_r16(src);
+                let value = self.get_addr(mmu, addr);
+                let result = (value >> 4) | (value << 4);
+                self.set_addr(mmu, addr, result);
+                
+                // Flags Z 0 0 0
+                self.set_flag_z(value == 0);
+                self.set_flag_n(false);
+                self.set_flag_h(false);
+                self.set_flag_c(false);
+            }
+            _ => panic!("Unimplemented SWAP case {:?}", src),
+        }
+    }
+
+
 
 
     
@@ -2388,84 +2419,28 @@ ima = {:04X}\t rom = {:04X}
                 self.sra(mmu, R8(A));
             }, 
             0x30 => { // SWAP B
-                let b = self.get_b();
-                let result = (b >> 4) | (b << 4);
-                self.set_b(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(B));
             },
             0x31 => { // SWAP C
-                let c = self.get_c();
-                let result = (c >> 4) | (c << 4);
-                self.set_c(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(C));
             },
             0x32 => { // SWAP D
-                let d = self.get_d();
-                let result = (d >> 4) | (d << 4);
-                self.set_d(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(D));
             },
             0x33 => { // SWAP E
-                let e = self.get_e();
-                let result = (e >> 4) | (e << 4);
-                self.set_e(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(E));
             },
             0x34 => { // SWAP H
-                let h = self.get_h();
-                let result = (h >> 4) | (h << 4);
-                self.set_h(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(H));
             },
             0x35 => { // SWAP L
-                let l = self.get_l();
-                let result = (l >> 4) | (l << 4);
-                self.set_l(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(L));
             },
             0x36 => { // SWAP (HL)
-                let hl = self.get_addr(mmu, self.hl);
-                let result = (hl >> 4) | (hl << 4);
-                self.set_addr(mmu, self.hl, result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, Ref16(HL));
             },
             0x37 => { // SWAP A
-                let a = self.get_a();
-                let result = (a >> 4) | (a << 4);
-                self.set_a(result);
-                //Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
+                self.swap(mmu, R8(A));
             },
             0x38 => { // SRL B 
                 let old = self.get_b();
