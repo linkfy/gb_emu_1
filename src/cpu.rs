@@ -449,6 +449,23 @@ ima = {:04X}\t rom = {:04X}
 
     fn jmp(&mut self, mmu: &mut MMU<'a>, jmp_t: JumpType) {
         match jmp_t {
+
+            JP_HL | JP_A16 | JP_Z_A16 | JP_NZ_A16 | JP_C_A16 | JP_NC_A16 => {
+                match jmp_t { // JP
+                    JP_HL => self.pc = self.hl, 
+                    _=> { // A16 Cases
+                        let addr = self.fetch_word(mmu);
+                        match jmp_t {
+                            JP_A16 => self.pc = addr,
+                            JP_Z_A16 => if self.get_flag_z() { self.pc = addr; }, 
+                            JP_NZ_A16 => if !self.get_flag_z() { self.pc = addr; },
+                            JP_C_A16 => if self.get_flag_c() { self.pc = addr; },
+                            JP_NC_A16 => if !self.get_flag_c() { self.pc = addr; },
+                            _ => panic!("JMP ERROR TYPE"),
+                        }
+                    },
+                }
+            }
             JR_S8 | JR_Z_S8 | JR_C_S8 | JR_NZ_S8 | JR_NC_S8 => {
                 let offset: i8 = self.fetch_byte(mmu) as i8; // Jump relative signed 8bits
                 match jmp_t { // JR Case
@@ -457,8 +474,9 @@ ima = {:04X}\t rom = {:04X}
                     JR_NZ_S8 => if !self.get_flag_z() { self.pc = ((self.pc as i16) + (offset as i16)) as u16; },
                     JR_C_S8 => if self.get_flag_c() == true {  self.pc = self.pc.wrapping_add_signed(offset as i16); },
                     JR_NC_S8 =>  if self.get_flag_c() == false { self.pc = self.pc.wrapping_add_signed(offset as i16); },
-                    _=> {},
+                    _=> {panic!("JR ERROR TYPE")},
                 }
+
             }
             _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
         }
@@ -2103,16 +2121,10 @@ ima = {:04X}\t rom = {:04X}
                 self.pop(mmu, R16(BC));
             },
             0xC2 => { // JP NZ, a16
-                let addr: u16 = self.fetch_word(mmu);
-                if !self.get_flag_z() {
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+                self.jmp(mmu, JP_NZ_A16);
             },
             0xC3 => { // JP a16
-                let addr = self.fetch_word(mmu);
-                self.pc = addr;
+                self.jmp(mmu, JP_A16);
             },
             0xC4 => { // CALL NZ, a16
                 let addr = self.fetch_word(mmu);
@@ -2149,12 +2161,7 @@ ima = {:04X}\t rom = {:04X}
                 self.pc = ret_addr;
             },
             0xCA => { // JP Z, a16
-                let addr: u16 = self.fetch_word(mmu);
-                if self.get_flag_z() {
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+                self.jmp(mmu, JP_Z_A16);
             },
             0xCB => {
                 self.execute_opcode_cb(mmu);
@@ -2196,12 +2203,7 @@ ima = {:04X}\t rom = {:04X}
                 self.pop(mmu, R16(DE));
             },
             0xD2 => { // JP NC, a16
-                let addr: u16 = self.fetch_word(mmu);
-                if !self.get_flag_c() {
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+                self.jmp(mmu, JP_NC_A16); 
             },
             0xD4 => { // CALL NC, a16
                 let addr = self.fetch_word(mmu);
@@ -2241,12 +2243,7 @@ ima = {:04X}\t rom = {:04X}
                 self.ime = true;
             },
             0xDA => { // JP C, a16
-                let addr: u16 = self.fetch_word(mmu);
-                if self.get_flag_c() {
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+                self.jmp(mmu, JP_C_A16);
             },
             0xDC => { // CALL C, a16
                 let addr = self.fetch_word(mmu);
@@ -2298,7 +2295,7 @@ ima = {:04X}\t rom = {:04X}
                 self.sp = result;                
             },
             0xE9 => { // JP HL
-                self.pc = self.hl;
+                self.jmp(mmu, JP_HL);
             },
             0xEA => { // LD (a16), A
                 self.ld(mmu, RefA16, R8(A));
@@ -3139,7 +3136,6 @@ ima = {:04X}\t rom = {:04X}
             0xFF => { 
                 self.set(mmu, 7, R8(A)); 
             },
-            
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             
         }
