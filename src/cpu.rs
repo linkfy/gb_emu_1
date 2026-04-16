@@ -64,9 +64,21 @@ enum Operand {
     Ref8(Reg8),
     Ref16(Reg16), 
 }
+#[derive(Copy, Clone, Debug)]
+enum JumpType {
+    JR_S8, JR_Z_S8, JR_C_S8, JR_NZ_S8, JR_NC_S8,
+
+    JP_HL, JP_A16, JP_Z_A16, JP_NZ_A16, JP_C_A16, JP_NC_A16,
+
+    RET, RETI, RET_NZ, RET_NC, RET_Z, RET_C,
+
+    CALL_A16, CALL_Z_A16, CALL_C_A16,
+}
+
 use Reg8::*;
 use Reg16::*;
 use Operand::*;
+use JumpType::*;
 
 
 impl<'a> CPU {
@@ -425,9 +437,66 @@ ima = {:04X}\t rom = {:04X}
        } 
     }
 
-
+    // Unique Implementation Opcodes Go First Here:
 
     fn nop(&mut self) {}
+
+    fn stop(&mut self, mmu: &mut MMU<'a>) {
+        // Takes 2 bytes: read one more byte 
+        self.fetch_byte(mmu); // Just consume it
+        self.stopped = false; // TODO: Activate stop, cpu.request_reset()
+    }
+
+    fn jmp(&mut self, mmu: &mut MMU<'a>, jmp_t: JumpType) {
+        match jmp_t {
+            JR_S8 | JR_Z_S8 | JR_C_S8 | JR_NZ_S8 | JR_NC_S8 => {
+                let offset: i8 = self.fetch_byte(mmu) as i8; // Jump relative signed 8bits
+                match jmp_t { // JR Case
+                    JR_S8 => self.pc = self.pc.wrapping_add_signed(offset as i16),
+                    JR_Z_S8 => if self.get_flag_z() == true { self.pc = self.pc.wrapping_add_signed(offset as i16); },
+                    JR_NZ_S8 => if !self.get_flag_z() { self.pc = ((self.pc as i16) + (offset as i16)) as u16; },
+                    JR_C_S8 => if self.get_flag_c() == true {  self.pc = self.pc.wrapping_add_signed(offset as i16); },
+                    JR_NC_S8 =>  if self.get_flag_c() == false { self.pc = self.pc.wrapping_add_signed(offset as i16); },
+                    _=> {},
+                }
+            }
+            _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
+        }
+    }
+
+    fn daa(&mut self, mmu: &mut MMU<'a>) {
+        let mut a = self.get_a();
+        let mut adjust: u8 = 0;
+        let mut new_carry = false;
+
+        let n = self.get_flag_n();
+        let h = self.get_flag_h();
+        let c = self.get_flag_c();
+
+        if !n {
+            if h || ((a & 0x0F) > 0x09) {
+                adjust |= 0x06;
+            }
+            if c || (a > 0x99) {
+                adjust |= 0x60;
+                new_carry = true;
+            }
+            a = a.wrapping_add(adjust);
+        } else {
+            if h {
+                adjust |= 0x06;
+            }
+            if c {
+                adjust |= 0x60;
+            }
+            a = a.wrapping_sub(adjust);
+        }
+
+        self.set_a(a);
+        self.set_flag_z(a == 0);
+        self.set_flag_h(false);
+        self.set_flag_c(new_carry || c);
+    }
     
     fn ld(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
         match(dst, src) {
@@ -1383,8 +1452,6 @@ ima = {:04X}\t rom = {:04X}
     }
 
 
-
-    
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
             0x00 => { self.nop() }, // NOP
@@ -1451,11 +1518,8 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit0 == 1);
             },
             0x10 => { // STOP
-                // Takes 2 bytes: read one more byte 
-                self.fetch_byte(mmu); // Just consume it
-                self.stopped = false; // TODO: Activate stop, cpu.request_reset()
-
-            }
+                self.stop(mmu);
+            },
             0x11 => { //LD DE,d16
                 self.ld(mmu, R16(DE), D16);
             }, 
@@ -1488,12 +1552,7 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit7 == 1);
             },
             0x18 => { // JR s8
-                // Jump relative signed 8bits
-                let offset: i8 = self.fetch_byte(mmu) as i8;
-                // u16 to avoid overflow
-                //self.pc = self.pc.wrapping_add(offset as i16 as u16);
-                self.pc = self.pc.wrapping_add_signed(offset as i16);
-
+                self.jmp(mmu, JR_S8);
             },
             0x19 => { // ADD HL, DE
                 self.add(mmu, R16(HL), R16(DE));
@@ -1506,7 +1565,6 @@ ima = {:04X}\t rom = {:04X}
             },
             0x1C => { // INC E
                 self.inc(mmu, R8(E)); 
-
             },
             0x1D => { // DEC E
                 self.dec(mmu, R8(E));
@@ -1527,17 +1585,10 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry_out);
             },
             0x20 => { //JR NZ, s8
-                let val:i8 = self.fetch_byte(mmu) as i8;
-                if !self.get_flag_z() {
-                    // Use i16 to avoid overflow in sum
-                    self.pc = ((self.pc as i16) + (val as i16)) as u16;
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+               self.jmp(mmu, JR_NZ_S8);
             },
             0x21 => {   //LD HL, d16
                 self.ld(mmu, R16(HL), D16);
-
             },
             0x22 => { //LD (HL+), A
                 self.ld(mmu, AddrHL_INC, R8(A));
@@ -1555,45 +1606,10 @@ ima = {:04X}\t rom = {:04X}
                 self.ld(mmu,R8(H), D8);
             },
             0x27 => { // DAA
-                let mut a = self.get_a();
-                let mut adjust: u8 = 0;
-                let mut new_carry = false;
-
-                let n = self.get_flag_n();
-                let h = self.get_flag_h();
-                let c = self.get_flag_c();
-
-                if !n {
-                    if h || ((a & 0x0F) > 0x09) {
-                        adjust |= 0x06;
-                    }
-                    if c || (a > 0x99) {
-                        adjust |= 0x60;
-                        new_carry = true;
-                    }
-                    a = a.wrapping_add(adjust);
-                } else {
-                    if h {
-                        adjust |= 0x06;
-                    }
-                    if c {
-                        adjust |= 0x60;
-                    }
-                    a = a.wrapping_sub(adjust);
-                }
-
-                self.set_a(a);
-                self.set_flag_z(a == 0);
-                self.set_flag_h(false);
-                self.set_flag_c(new_carry || c);
+               self.daa(mmu);
             },
             0x28 => { // JR Z, s8
-                let offset: i8 = self.fetch_byte(mmu) as i8;
-                if self.get_flag_z() == true {
-                    self.pc = self.pc.wrapping_add_signed(offset as i16);
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+               self.jmp(mmu, JR_Z_S8); 
             },
             0x29 => { // ADD HL, HL
                 self.add(mmu, R16(HL), R16(HL));
@@ -1621,20 +1637,13 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
             },
             0x30 => { // JR NC, s8
-                let offset: i8 = self.fetch_byte(mmu) as i8;
-                if self.get_flag_c() == false {
-                    self.pc = self.pc.wrapping_add_signed(offset as i16);
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
+                self.jmp(mmu, JR_NC_S8); 
             }
             0x31 => { // LD SP, d16
                 self.ld(mmu, R16(SP), D16);
-
             },
             0x32 => { //LD (HL-), A
                 self.ld(mmu, AddrHL_DEC, R8(A));
-
             },
             0x33 => { //INC SP
                 self.inc(mmu, R16(SP));
@@ -1653,16 +1662,9 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_n(false);
                 self.set_flag_h(false);
                 self.set_flag_c(true);
-
             },
             0x38 => { // JR C, s8
-                let offset: i8 = self.fetch_byte(mmu) as i8;
-                if self.get_flag_c() == true {
-                    self.pc = self.pc.wrapping_add_signed(offset as i16);
-                } else {
-                    //self.update_timer(mmu, -1);
-                }
-
+                self.jmp(mmu, JR_C_S8);
             },
             0x39 => { // ADD HL, SP
                 self.add(mmu, R16(HL), R16(SP));
@@ -3137,7 +3139,6 @@ ima = {:04X}\t rom = {:04X}
             0xFF => { 
                 self.set(mmu, 7, R8(A)); 
             },
-
             
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             
