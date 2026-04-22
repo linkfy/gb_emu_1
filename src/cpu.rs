@@ -57,7 +57,7 @@ enum Reg16 { AF, BC, DE, HL, SP, SP_PLUS_S8, HL_ADD, HL_SUB}
 enum Operand {
     R8(Reg8),
     R16(Reg16),
-    D8, D16, 
+    D8, S8, D16, 
     AddrHL, AddrHL_INC, AddrHL_DEC,
     RefA8, // LD (a8) // Direct valye
     RefA16, // LD (d16) // Direct value
@@ -797,6 +797,21 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c( (d as u32) + (s as u32) > 0xFFFF);
                 
                 // Add after setting flags
+                self.set_r16(dst, result);
+            }, 
+            (R16(dst), S8) => {
+                let d = self.get_r16(dst);
+                let value: i8 = self.fetch_byte(mmu) as i8;
+                let result = d.wrapping_add_signed(value as i16); 
+
+                //Flags: 0 0 16-bit 16-bit
+                self.set_flag_z(false);
+                self.set_flag_n(false);
+                let val_16 = (value as i16) as u16;
+                self.set_flag_h(((d & 0x000F) + (val_16 & 0x000F)) > 0x000F);
+                self.set_flag_c(((d & 0x00FF) + (val_16 & 0x00FF)) > 0x00FF);
+
+
                 self.set_r16(dst, result);
             }, 
             (R8(dst), R8(src)) => {
@@ -2295,18 +2310,7 @@ ima = {:04X}\t rom = {:04X}
                 self.rst(mmu, 4);
             },
             0xE8 => { // ADD SP, s8
-                let sp: u16 = self.sp;
-                let value: i8 = self.fetch_byte(mmu) as i8;
-                let result = self.sp.wrapping_add_signed(value as i16);
-                
-                //Flags: 0 0 16-bit 16-bit
-                self.set_flag_z(false);
-                self.set_flag_n(false);
-                let val_16 = (value as i16) as u16;
-                self.set_flag_h(((sp & 0x000F) + (val_16 & 0x000F)) > 0x000F);
-                self.set_flag_c(((sp & 0x00FF) + (val_16 & 0x00FF)) > 0x00FF);
-                
-                self.sp = result;                
+                self.add(mmu, R16(SP), S8);           
             },
             0xE9 => { // JP HL
                 self.jmp(mmu, JP_HL);
