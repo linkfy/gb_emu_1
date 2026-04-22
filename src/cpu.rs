@@ -72,7 +72,7 @@ enum JumpType {
 
     RET, RETI, RET_NZ, RET_NC, RET_Z, RET_C,
 
-    CALL_A16, CALL_Z_A16, CALL_C_A16,
+    CALL_A16, CALL_Z_A16, CALL_NZ_A16, CALL_C_A16, CALL_NC_A16,
 }
 
 use Reg8::*;
@@ -477,7 +477,86 @@ ima = {:04X}\t rom = {:04X}
                     _=> {panic!("JR ERROR TYPE")},
                 }
 
-            }
+            },
+            RET_NZ | RET_Z => {
+                let z = self.get_flag_z();
+                if matches!(jmp_t, RET_Z) {
+                    if z {
+                        let ret_addr  = self.pop_word_stack(mmu);
+                        self.pc = ret_addr; 
+                    }
+                } else {
+                    if !z {
+                        let ret_addr  = self.pop_word_stack(mmu);
+                        self.pc = ret_addr; 
+                    }
+                }
+            },
+            RET_NC | RET_C => {
+                let c = self.get_flag_c();
+                if matches!(jmp_t, RET_C) {
+                    if c {
+                        let ret_addr  = self.pop_word_stack(mmu);
+                        self.pc = ret_addr;
+                    }
+                } else {
+                    if !c {
+                        let ret_addr  = self.pop_word_stack(mmu);
+                        self.pc = ret_addr; 
+                    }
+                }
+            },
+            RET | RETI => {
+                let ret_addr  = self.pop_word_stack(mmu);
+                self.pc = ret_addr;
+                if matches!(jmp_t, RETI) {self.ime = true}; // Re-enable interrupts
+            },
+            CALL_A16 | CALL_C_A16 | CALL_Z_A16 | CALL_NC_A16 | CALL_NZ_A16 => {
+                let addr = self.fetch_word(mmu);
+                let ret_addr = self.pc;
+                match jmp_t  {
+                    CALL_A16 => {
+                        // Push PC+2 (return address) and jump to a16
+                        self.push_word_stack(mmu, ret_addr);
+                        self.pc = addr;
+
+                    }
+                    CALL_Z_A16 | CALL_NZ_A16 => {
+                        let z = self.get_flag_z();
+                        if matches!(jmp_t, CALL_Z_A16) {
+                           if z {
+                                self.push_word_stack(mmu, ret_addr);
+                                self.pc = addr;
+                           } 
+                        } else {
+                            if !z {
+                                self.push_word_stack(mmu, ret_addr);
+                                self.pc = addr;
+
+                            }
+
+                        }
+                    },
+                    CALL_C_A16 | CALL_NC_A16 => {
+                        let c = self.get_flag_c();
+                        if matches!(jmp_t, CALL_C_A16) {
+                            if c {
+                                self.push_word_stack(mmu, ret_addr);
+                                self.pc = addr;
+                            }
+                        } else {
+                            if !c {
+                                self.push_word_stack(mmu, ret_addr);
+                                self.pc = addr;
+
+                            }
+                        }
+                    }
+
+                   
+                    _=> {panic!("CALL TYPE {:?} not implemented", jmp_t)}
+                }
+            },
             _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
         }
     }
@@ -2108,13 +2187,7 @@ ima = {:04X}\t rom = {:04X}
                 self.cp(mmu, R8(A));
             },
             0xC0=> { // RET NZ
-                let z = self.get_flag_z();
-                if !z {
-                    let ret_addr  = self.pop_word_stack(mmu);
-                    self.pc = ret_addr; 
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+               self.jmp(mmu, RET_NZ); 
 
             },
             0xC1 => { // POP BC
@@ -2127,14 +2200,7 @@ ima = {:04X}\t rom = {:04X}
                 self.jmp(mmu, JP_A16);
             },
             0xC4 => { // CALL NZ, a16
-                let addr = self.fetch_word(mmu);
-                if self.get_flag_z() == false {
-                    let ret_addr = self.pc;
-                    self.push_word_stack(mmu, ret_addr);
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, CALL_NZ_A16);
             },
             0xC5 => { // PUSH BC
                 self.push(mmu, R16(BC));
@@ -2147,18 +2213,10 @@ ima = {:04X}\t rom = {:04X}
                 self.rst(mmu, 0);
             },
             0xC8=> { // RET Z
-                let z = self.get_flag_z();
-                if z {
-                    let ret_addr  = self.pop_word_stack(mmu);
-                    self.pc = ret_addr; 
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, RET_Z);
             },
             0xC9 => { // RET
-                // Pop from stack
-                let ret_addr  = self.pop_word_stack(mmu);
-                self.pc = ret_addr;
+                self.jmp(mmu, RET);
             },
             0xCA => { // JP Z, a16
                 self.jmp(mmu, JP_Z_A16);
@@ -2167,22 +2225,10 @@ ima = {:04X}\t rom = {:04X}
                 self.execute_opcode_cb(mmu);
             },
             0xCC => { // CALL Z, a16
-                let addr = self.fetch_word(mmu);
-                let ret_addr = self.pc;
-                if self.get_flag_z() {
-                    // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(mmu, ret_addr);
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, CALL_Z_A16);
             },
             0xCD => { // CALL a16
-                let addr = self.fetch_word(mmu);
-                let ret_addr = self.pc;
-                // Push PC+2 (return address) and jump to a16
-                self.push_word_stack(mmu, ret_addr);
-                self.pc = addr;
+                self.jmp(mmu, CALL_A16); 
             },
             0xCE => { // ADC A, d8
                 self.adc(mmu, R8(A), D8);
@@ -2191,13 +2237,7 @@ ima = {:04X}\t rom = {:04X}
                 self.rst(mmu, 1);
             },
             0xD0 => { // RET NC
-                let carry = self.get_flag_c();
-                if !carry {
-                    let ret_addr  = self.pop_word_stack(mmu);
-                    self.pc = ret_addr; 
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, RET_NC);
             },
             0xD1 => { // POP DE
                 self.pop(mmu, R16(DE));
@@ -2206,15 +2246,7 @@ ima = {:04X}\t rom = {:04X}
                 self.jmp(mmu, JP_NC_A16); 
             },
             0xD4 => { // CALL NC, a16
-                let addr = self.fetch_word(mmu);
-                let ret_addr = self.pc;
-                if !self.get_flag_c() {
-                    // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(mmu, ret_addr);
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, CALL_NC_A16); 
             },
             0xD5 => { // PUSH DE
                 self.push(mmu, R16(DE));
@@ -2227,34 +2259,16 @@ ima = {:04X}\t rom = {:04X}
                 self.rst(mmu, 2);
             },
             0xD8 => { // RET C
-                let c = self.get_flag_c();
-                if c {
-                    let ret_addr  = self.pop_word_stack(mmu);
-                    self.pc = ret_addr; 
-                }else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, RET_C);
             },
             0xD9 => { // RETI
-                // Pop from stack
-                let ret_addr  = self.pop_word_stack(mmu);
-                self.pc = ret_addr;
-                // Re-enable interrupts
-                self.ime = true;
+                self.jmp(mmu, RETI);
             },
             0xDA => { // JP C, a16
                 self.jmp(mmu, JP_C_A16);
             },
             0xDC => { // CALL C, a16
-                let addr = self.fetch_word(mmu);
-                let ret_addr = self.pc;
-                if self.get_flag_c() {
-                    // Push PC+2 (return address) and jump to a16
-                    self.push_word_stack(mmu, ret_addr);
-                    self.pc = addr;
-                } else {
-                    //self.update_timer(mmu, -3);
-                }
+                self.jmp(mmu, CALL_C_A16); 
             },
             0xDE => { // SBC a, d8
                 self.sbc(mmu,R8(A), D8);                
