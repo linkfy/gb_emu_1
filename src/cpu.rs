@@ -1,8 +1,19 @@
+use crate::instructions as op;
 use crate::instructions::Instruction;
 use crate::memory::MMU;
 use crate::rom::ROM;
 use crate::instructions::OPCODES;
 use crate::instructions::OPCODES_CB;
+
+
+use op::Reg8;
+use op::Reg8::*;
+use op::Reg16;
+use op::Reg16::*;
+use op::Operand;
+use op::Operand::*;
+use op::JumpType;
+use op::JumpType::*;
 
 
 pub struct CPU {
@@ -23,20 +34,20 @@ pub struct CPU {
 macro_rules! make_reg_accessors {
     ($get_high:ident, $set_high:ident, $get_low:ident, $set_low:ident, $pair:ident) => {
         impl CPU {
-            fn $get_high(&self) -> u8 {
+            pub fn $get_high(&self) -> u8 {
                 return (self.$pair >> 8) as u8
             }
 
-            fn $set_high(&mut self, value: u8) {
+            pub fn $set_high(&mut self, value: u8) {
                 //           Clean hi keep lo|  add value to hi
                 self.$pair = (self.$pair & 0x00FF) | ((value as u16) << 8);
             }
 
-            fn $get_low(&self) -> u8 {
+            pub fn $get_low(&self) -> u8 {
                 (self.$pair & 0x00FF) as u8
             }
 
-            fn $set_low(&mut self, value: u8) {
+            pub fn $set_low(&mut self, value: u8) {
                 self.$pair = (self.$pair & 0xFF00)  | ((value as u16) & 0x00FF);
             }
 
@@ -48,37 +59,6 @@ make_reg_accessors!(get_a, set_a, get_f, set_f, af);
 make_reg_accessors!(get_b, set_b, get_c, set_c, bc);
 make_reg_accessors!(get_d, set_d, get_e, set_e, de);
 make_reg_accessors!(get_h, set_h, get_l, set_l, hl);
-
-#[derive(Copy, Clone, Debug)]
-enum Reg8 {A, B, C, D, E, H, L }
-#[derive(Copy, Clone, Debug)]
-enum Reg16 { AF, BC, DE, HL, SP, SP_PLUS_S8, HL_ADD, HL_SUB}
-#[derive(Copy, Clone, Debug)]
-enum Operand {
-    R8(Reg8),
-    R16(Reg16),
-    D8, S8, D16, 
-    AddrHL, AddrHL_INC, AddrHL_DEC,
-    RefA8, // LD (a8) // Direct valye
-    RefA16, // LD (d16) // Direct value
-    Ref8(Reg8),
-    Ref16(Reg16), 
-}
-#[derive(Copy, Clone, Debug)]
-enum JumpType {
-    JR_S8, JR_Z_S8, JR_C_S8, JR_NZ_S8, JR_NC_S8,
-
-    JP_HL, JP_A16, JP_Z_A16, JP_NZ_A16, JP_C_A16, JP_NC_A16,
-
-    RET, RETI, RET_NZ, RET_NC, RET_Z, RET_C,
-
-    CALL_A16, CALL_Z_A16, CALL_NZ_A16, CALL_C_A16, CALL_NC_A16,
-}
-
-use Reg8::*;
-use Reg16::*;
-use Operand::*;
-use JumpType::*;
 
 
 impl<'a> CPU {
@@ -118,7 +98,7 @@ impl<'a> CPU {
         mmu.set_byte(addr, value);
     }
 
-    fn set_flag_z(&mut self, value: bool) {
+    pub fn set_flag_z(&mut self, value: bool) {
         if value {
             self.af |= 0b1000_0000; // Set bit 7
         } else {
@@ -127,7 +107,7 @@ impl<'a> CPU {
         }
     }
 
-    fn set_flag_n(&mut self, value: bool) {
+    pub fn set_flag_n(&mut self, value: bool) {
         if value {
             self.af |= 0b0100_0000;
         } else {
@@ -135,7 +115,7 @@ impl<'a> CPU {
         }
     }
 
-    fn set_flag_h(&mut self, value: bool) {
+    pub fn set_flag_h(&mut self, value: bool) {
         if value {
             self.af |= 0b0010_0000;
         } else {
@@ -143,7 +123,7 @@ impl<'a> CPU {
         }
     }
 
-    fn set_flag_c(&mut self, value: bool) {
+    pub fn set_flag_c(&mut self, value: bool) {
         if value {
             self.af |= 0b0001_0000;
         } else {
@@ -151,18 +131,18 @@ impl<'a> CPU {
         }
     }
 
-    fn get_flag_z(&self) -> bool {
+    pub fn get_flag_z(&self) -> bool {
         (self.af & 0b1000_0000) != 0
     }
 
-    fn get_flag_c(&self) -> bool {
+    pub fn get_flag_c(&self) -> bool {
         (self.af & 0b0001_0000) != 0
     }
 
-    fn get_flag_h(&self) -> bool {
+    pub fn get_flag_h(&self) -> bool {
         (self.af & 0b0010_0000) != 0
     }
-    fn get_flag_n(&self) -> bool {
+    pub fn get_flag_n(&self) -> bool {
         (self.af & 0b0100_0000) != 0
     }
     
@@ -362,14 +342,14 @@ ima = {:04X}\t rom = {:04X}
         0x0, 0x0)
     }
 
-    fn push_word_stack(&mut self, mmu:&mut MMU<'a>, value: u16) {
+    pub fn push_word_stack(&mut self, mmu:&mut MMU<'a>, value: u16) {
         self.sp = self.sp.wrapping_sub(1);
         self.set_addr(mmu, self.sp, (value >> 8) as u8);
         self.sp = self.sp.wrapping_sub(1);
         self.set_addr(mmu, self.sp, (value & 0xFF) as u8);
     }
 
-    fn pop_word_stack(&mut self, mmu:&mut MMU<'a>) -> u16 {
+    pub fn pop_word_stack(&mut self, mmu:&mut MMU<'a>) -> u16 {
         let lo = self.get_addr(mmu, self.sp) as u16;
         self.sp = self.sp.wrapping_add(1);
         let hi = self.get_addr(mmu, self.sp) as u16;
@@ -377,18 +357,18 @@ ima = {:04X}\t rom = {:04X}
         (hi << 8) | lo
     }
 
-    fn push_byte_stack(&mut self, mmu:&mut MMU<'a>, value: u8) {
+    pub fn push_byte_stack(&mut self, mmu:&mut MMU<'a>, value: u8) {
         self.sp = self.sp.wrapping_sub(1);
         self.set_addr(mmu, self.sp, value as u8);
     }
 
-    fn pop_byte_stack(&mut self, mmu:&mut MMU<'a>) -> u8 {
+    pub fn pop_byte_stack(&mut self, mmu:&mut MMU<'a>) -> u8 {
         let value = self.get_addr(mmu, self.sp);
         self.sp = self.sp.wrapping_add(1);
         value
     }
 
-    fn set_r8(&mut self, r: Reg8, value: u8) {
+    pub fn set_r8(&mut self, r: Reg8, value: u8) {
        match r { 
            A => self.set_a(value),
            B => self.set_b(value), 
@@ -401,7 +381,7 @@ ima = {:04X}\t rom = {:04X}
        } 
     }   
     
-    fn set_r16(&mut self, r: Reg16, value: u16) {
+    pub fn set_r16(&mut self, r: Reg16, value: u16) {
        match r {
            AF => self.af = value,
            BC => self.bc = value,
@@ -412,7 +392,7 @@ ima = {:04X}\t rom = {:04X}
        }
     } 
 
-    fn get_r8(&mut self, r: Reg8) -> u8 {
+    pub fn get_r8(&mut self, r: Reg8) -> u8 {
        match r { 
            A => self.get_a(),
            B => self.get_b(), 
@@ -426,7 +406,7 @@ ima = {:04X}\t rom = {:04X}
     }
 
 
-     fn get_r16(&mut self, r: Reg16) -> u16 {
+     pub fn get_r16(&mut self, r: Reg16) -> u16 {
        match r {
            AF => self.af,
            BC => self.bc,
@@ -439,1152 +419,28 @@ ima = {:04X}\t rom = {:04X}
 
     // Unique Implementation Opcodes Go First Here:
 
-    fn nop(&mut self) {}
-
-    fn stop(&mut self, mmu: &mut MMU<'a>) {
-        // Takes 2 bytes: read one more byte 
-        self.fetch_byte(mmu); // Just consume it
-        self.stopped = false; // TODO: Activate stop, cpu.request_reset()
-    }
-
-    fn jmp(&mut self, mmu: &mut MMU<'a>, jmp_t: JumpType) {
-        match jmp_t {
-
-            JP_HL | JP_A16 | JP_Z_A16 | JP_NZ_A16 | JP_C_A16 | JP_NC_A16 => {
-                match jmp_t { // JP
-                    JP_HL => self.pc = self.hl, 
-                    _=> { // A16 Cases
-                        let addr = self.fetch_word(mmu);
-                        match jmp_t {
-                            JP_A16 => self.pc = addr,
-                            JP_Z_A16 => if self.get_flag_z() { self.pc = addr; }, 
-                            JP_NZ_A16 => if !self.get_flag_z() { self.pc = addr; },
-                            JP_C_A16 => if self.get_flag_c() { self.pc = addr; },
-                            JP_NC_A16 => if !self.get_flag_c() { self.pc = addr; },
-                            _ => panic!("JMP ERROR TYPE"),
-                        }
-                    },
-                }
-            }
-            JR_S8 | JR_Z_S8 | JR_C_S8 | JR_NZ_S8 | JR_NC_S8 => {
-                let offset: i8 = self.fetch_byte(mmu) as i8; // Jump relative signed 8bits
-                match jmp_t { // JR Case
-                    JR_S8 => self.pc = self.pc.wrapping_add_signed(offset as i16),
-                    JR_Z_S8 => if self.get_flag_z() == true { self.pc = self.pc.wrapping_add_signed(offset as i16); },
-                    JR_NZ_S8 => if !self.get_flag_z() { self.pc = ((self.pc as i16) + (offset as i16)) as u16; },
-                    JR_C_S8 => if self.get_flag_c() == true {  self.pc = self.pc.wrapping_add_signed(offset as i16); },
-                    JR_NC_S8 =>  if self.get_flag_c() == false { self.pc = self.pc.wrapping_add_signed(offset as i16); },
-                    _=> {panic!("JR ERROR TYPE")},
-                }
-
-            },
-            RET_NZ | RET_Z => {
-                let z = self.get_flag_z();
-                if matches!(jmp_t, RET_Z) {
-                    if z {
-                        let ret_addr  = self.pop_word_stack(mmu);
-                        self.pc = ret_addr; 
-                    }
-                } else {
-                    if !z {
-                        let ret_addr  = self.pop_word_stack(mmu);
-                        self.pc = ret_addr; 
-                    }
-                }
-            },
-            RET_NC | RET_C => {
-                let c = self.get_flag_c();
-                if matches!(jmp_t, RET_C) {
-                    if c {
-                        let ret_addr  = self.pop_word_stack(mmu);
-                        self.pc = ret_addr;
-                    }
-                } else {
-                    if !c {
-                        let ret_addr  = self.pop_word_stack(mmu);
-                        self.pc = ret_addr; 
-                    }
-                }
-            },
-            RET | RETI => {
-                let ret_addr  = self.pop_word_stack(mmu);
-                self.pc = ret_addr;
-                if matches!(jmp_t, RETI) {self.ime = true}; // Re-enable interrupts
-            },
-            CALL_A16 | CALL_C_A16 | CALL_Z_A16 | CALL_NC_A16 | CALL_NZ_A16 => {
-                let addr = self.fetch_word(mmu);
-                let ret_addr = self.pc;
-                match jmp_t  {
-                    CALL_A16 => {
-                        // Push PC+2 (return address) and jump to a16
-                        self.push_word_stack(mmu, ret_addr);
-                        self.pc = addr;
-
-                    }
-                    CALL_Z_A16 | CALL_NZ_A16 => {
-                        let z = self.get_flag_z();
-                        if matches!(jmp_t, CALL_Z_A16) {
-                           if z {
-                                self.push_word_stack(mmu, ret_addr);
-                                self.pc = addr;
-                           } 
-                        } else {
-                            if !z {
-                                self.push_word_stack(mmu, ret_addr);
-                                self.pc = addr;
-
-                            }
-
-                        }
-                    },
-                    CALL_C_A16 | CALL_NC_A16 => {
-                        let c = self.get_flag_c();
-                        if matches!(jmp_t, CALL_C_A16) {
-                            if c {
-                                self.push_word_stack(mmu, ret_addr);
-                                self.pc = addr;
-                            }
-                        } else {
-                            if !c {
-                                self.push_word_stack(mmu, ret_addr);
-                                self.pc = addr;
-
-                            }
-                        }
-                    }
-
-                   
-                    _=> {panic!("CALL TYPE {:?} not implemented", jmp_t)}
-                }
-            },
-            _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
-        }
-    }
-
-    fn daa(&mut self, mmu: &mut MMU<'a>) {
-        let mut a = self.get_a();
-        let mut adjust: u8 = 0;
-        let mut new_carry = false;
-
-        let n = self.get_flag_n();
-        let h = self.get_flag_h();
-        let c = self.get_flag_c();
-
-        if !n {
-            if h || ((a & 0x0F) > 0x09) {
-                adjust |= 0x06;
-            }
-            if c || (a > 0x99) {
-                adjust |= 0x60;
-                new_carry = true;
-            }
-            a = a.wrapping_add(adjust);
-        } else {
-            if h {
-                adjust |= 0x06;
-            }
-            if c {
-                adjust |= 0x60;
-            }
-            a = a.wrapping_sub(adjust);
-        }
-
-        self.set_a(a);
-        self.set_flag_z(a == 0);
-        self.set_flag_h(false);
-        self.set_flag_c(new_carry || c);
-    }
-    
-    fn ld(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
-        match(dst, src) {
-            (R8(r), D8) => {
-                let v = self.fetch_byte(mmu);
-                self.set_r8(r, v);
-            },
-            (R8(r_dst), R8(r_src)) => {
-                let value = self.get_r8(r_src);
-                self.set_r8(r_dst, value);
-            },
-            (R8(r8), Ref16(r16_addr)) => {
-                let r16_value = self.get_r16(r16_addr);
-                let v = self.get_addr(mmu, r16_value);
-                self.set_r8(r8, v);
-            },
-            (Ref8(r1), R8(r2)) => {
-                let r_dst = self.get_r8(r1);
-                let r_src = self.get_r8(r2);
-                let addr = 0xFF00 + r_dst as u16;
-                self.set_addr(mmu, addr, r_src);
-            },
-            (R8(r1), Ref8(r2)) => {
-                let r_src = self.get_r8(r2);
-                let addr = 0xFF00 + r_src as u16;
-                let value = self.get_addr(mmu, addr);
-                self.set_r8(r1, value);
-            },
-            (RefA8, R8(r)) => {
-                let addr_lo = self.fetch_byte(mmu);
-                let addr: u16 = 0xff00 + (addr_lo as u16);
-                let reg = self.get_r8(r);
-                self.set_addr(mmu, addr, reg);
-                
-            },
-            (R8(r), RefA8) => {
-                let addr_lo = self.fetch_byte(mmu);
-                let addr: u16 = 0xff00 + (addr_lo as u16);
-                let value = self.get_addr(mmu, addr);
-                self.set_r8(r, value);
-            },
-            (R16(r), D16 )  => {
-                let v = self.fetch_word(mmu);
-                self.set_r16(r, v);
-            },
-            (R16(r), R16(l)) => { // LD SP, HL | LD HL, SP+8
-                if matches!(r, HL) && matches!(l, SP_PLUS_S8){
-                    let sp = self.sp;
-                    let offset = self.fetch_byte(mmu) as i8;
-                    let result = sp.wrapping_add_signed(offset as i16);
-
-                    self.set_r16(r, result); 
-
-                    // Flags: Flags: 0 0 16-bit 16-bit
-                    self.set_flag_z(false);
-                    self.set_flag_n(false);
-
-                    self.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
-                    self.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
-
-                } else {
-                    let value = self.get_r16(l);
-                    self.set_r16(r, value); 
-
-                }
-                            },
-            (RefA16, R8(r)) => {
-                let addr = self.fetch_word(mmu);
-                let reg = self.get_r8(r);
-                self.set_addr(mmu, addr, reg);
-            },
-            (R8(r), RefA16) => {
-               let addr = self.fetch_word(mmu);
-               let value = self.get_addr(mmu, addr);
-               self.set_r8(r, value);
-            },
-            (RefA16, R16(r)) => {
-                let addr = self.fetch_word(mmu);
-
-                let reg = self.get_r16(r);
-                let lo_sp: u8 = (reg & 0xFF) as u8;
-                let hi_sp: u8 = ((reg >>8) & 0xFF) as u8;
-
-                self.set_addr(mmu, addr, lo_sp);
-                self.set_addr(mmu, addr+1, hi_sp);
-
-            },
-             (Ref16(r16), R8(r8)) => {
-                let value = self.get_r8(r8);
-                let addr = self.get_r16(r16);
-                self.set_addr(mmu, addr, value);
-            },
-            (AddrHL, D8) => {
-                let value = self.fetch_byte(mmu);
-                let addr = self.hl;
-                self.set_addr(mmu, addr, value);
-            },
-            (R8(r8), AddrHL_INC,) => {
-                let addr = self.hl;
-                let addr_val = self.get_addr(mmu, addr);
-                self.set_r8(r8, addr_val);
-                self.hl = self.hl.wrapping_add(1);
-            },
-            (R8(r8), AddrHL_DEC,) => {
-                let addr = self.hl;
-                let addr_val = self.get_addr(mmu, addr);
-                self.set_r8(r8, addr_val);         
-                self.hl = self.hl.wrapping_sub(1);
-            },
-            (AddrHL_INC, R8(r8)) => {
-                let value = self.get_r8(r8);
-                let addr = self.hl;
-                self.set_addr(mmu, addr, value);
-                self.hl = self.hl.wrapping_add(1);
-            },
-            (AddrHL_DEC, R8(r8)) => {
-                let value = self.get_r8(r8);
-                let addr = self.hl;
-                self.set_addr(mmu, addr, value);
-                self.hl = self.hl.wrapping_sub(1);
-            },
-            
-            _=> panic!("Unimplemented LD case {:?} <- {:?}", dst, src)
-        }
-    }
-
-     fn inc(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
-            match dst  {
-                R8(r) => { // INC R8 
-                    let old = self.get_r8(r);
-                    let new_val = old.wrapping_add(1);
-                    self.set_r8(r, new_val);
-
-                    // Z 0 8-bit -
-                    self.set_flag_z(new_val == 0);
-                    self.set_flag_n(false);
-                    self.set_flag_h((old & 0x0F) + 1 > 0x0F);
-                },
-                Ref16(r) => { // INC (HL)
-                    let addr = self.get_r16(r);
-                    let old = self.get_addr(mmu, addr);
-                    let new_val = old.wrapping_add(1);
-                    self.set_addr(mmu, addr, new_val);
-
-                    // Doing flags Z 0 8-bit -
-                    self.set_flag_z(new_val == 0);
-                    self.set_flag_n(false);
-                    self.set_flag_h((old & 0x0F) + 1 > 0x0F); 
-                }
-                R16(r) => { // INC R16
-                    let reg_value = self.get_r16(r).wrapping_add(1);
-                    self.set_r16(r, reg_value);
-                },
-                _=> panic!("Unimplemented INC case {:?}", dst)
-            }
-     }
-
-     fn dec(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
-            match dst  {
-                R8(r) => { // DEC R8 
-                    let old = self.get_r8(r);
-                    let new_val = old.wrapping_sub(1);
-                    self.set_r8(r, new_val);
-                  
-                    //Flags: Z 1 8-bit -
-                    self.set_r8(r, new_val);
-                    self.set_flag_z(new_val == 0);
-                    self.set_flag_n(true);
-                    self.set_flag_h((old & 0x0F) == 0x0);
-                },
-                Ref16(r) => { // DEC (HL)
-                    let addr = self.get_r16(r);
-                    let old = self.get_addr(mmu, addr);
-                    let new_val = old.wrapping_sub(1);
-         
-                    //Flags: Z 1 8-bit -
-                    self.set_addr(mmu, self.hl, new_val);
-                    self.set_flag_z(new_val == 0);
-                    self.set_flag_n(true);
-                    self.set_flag_h((old & 0x0F) == 0x0);
-
-                },
-                R16(r) => { // DEC R16
-                    let reg_value = self.get_r16(r).wrapping_sub(1);
-                    self.set_r16(r, reg_value);
-                },               
-                _=> panic!("Unimplemented INC case {:?}", dst)
-            }
-     }
-
-     fn add(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
-         match (dst, src){
-            (R16(dst), R16(src)) => { // ADD HL, BC -> (destination, source)
-                let d = self.get_r16(dst);
-                let s = self.get_r16(src);
-                let result = d.wrapping_add(s);
-                
-                //Flags: - 0 16-bit 16-bit
-                self.set_flag_n(false);
-                self.set_flag_h( ((d & 0x0FFF) + (s & 0x0FFF)) > 0x0FFF);
-                self.set_flag_c( (d as u32) + (s as u32) > 0xFFFF);
-                
-                // Add after setting flags
-                self.set_r16(dst, result);
-            }, 
-            (R16(dst), S8) => {
-                let d = self.get_r16(dst);
-                let value: i8 = self.fetch_byte(mmu) as i8;
-                let result = d.wrapping_add_signed(value as i16); 
-
-                //Flags: 0 0 16-bit 16-bit
-                self.set_flag_z(false);
-                self.set_flag_n(false);
-                let val_16 = (value as i16) as u16;
-                self.set_flag_h(((d & 0x000F) + (val_16 & 0x000F)) > 0x000F);
-                self.set_flag_c(((d & 0x00FF) + (val_16 & 0x00FF)) > 0x00FF);
-
-
-                self.set_r16(dst, result);
-            }, 
-            (R8(dst), R8(src)) => {
-                let d = self.get_r8(dst);
-                let value = self.get_r8(src);
-                let result = d.wrapping_add(value);
-                self.set_r8(dst, result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0x0F) + (value & 0x0F)) > 0xF);
-                self.set_flag_c((d as u16 + value as u16) > 0xFF);
-
-            },
-            (R8(dst), Ref16(src)) => { // ADD A, (HL)
-                let d = self.get_r8(dst);
-                let s = self.get_r16(src);
-                let src_value = self.get_addr(mmu, s);
-                let result = d.wrapping_add(src_value);
-                self.set_r8(dst, result);
-                
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0x0F) + (src_value & 0x0F)) > 0xF);
-                self.set_flag_c((d as u16 + src_value as u16) > 0xFF);
- 
-            },
-            (R8(dst), D8) => {
-                //Flags: Z 0 8-bit 8-bit
-                let d = self.get_r8(dst);
-                let value = self.fetch_byte(mmu);
-                let result = d.wrapping_add(value);
-                self.set_r8(dst, result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0xF) + (value & 0xF)) > 0xF);
-                self.set_flag_c((d as u16 + value as u16) > 0xFF);
-
-            },
-            _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
-         }
-     }
-
-     fn adc(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
-         match (dst, src) {
-            (R8(dst), R8(src)) => {
-                let d = self.get_r8(dst);
-                let value = self.get_r8(src);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-                
-                let sum = d as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_r8(dst, result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
-
-            },
-            (R8(dst), Ref16(src)) => { // ADC A, (HL)
-                let d = self.get_r8(dst);
-                let s = self.get_r16(src);
-                let src_value = self.get_addr(mmu, s);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-                
-                let sum = d as u16 + src_value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_r8(dst, result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0x0F) + (src_value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
-
-            },
-            (R8(dst), D8) => {
-
-                let value = self.fetch_byte(mmu);
-                let d = self.get_r8(dst);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-                
-                let sum = d as u16 + value as u16 + carry as u16;
-                let result = sum as u8;
-                self.set_r8(dst, result);
-
-                // Flags: Z 0 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
-                self.set_flag_c(sum > 0xFF);
-            },
-            _=> panic!("Unimplemented ADC case {:?}, {:?}", dst, src),
-         }
-     }
-
-    fn sub(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let a = self.get_r8(A);               
-                let value = self.get_r8(src);
-                let result = a.wrapping_sub(value);
-                self.set_r8(A, result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-     
-            },
-
-            Ref16(src) => {
-                let a = self.get_r8(A);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = a.wrapping_sub(value);
-                self.set_r8(A, result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-
-            },
-            D8 => {
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(A);               
-                let result = a.wrapping_sub(value);
-                self.set_r8(A, result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-                
-            },
-            _ => panic!("Unimplemented SUB case {:?}", src),
-        }
-    }
-
-    fn sbc(&mut self, mmu: &mut MMU<'a>, dst: Operand, src: Operand) {
-        match (dst, src) {
-
-            (R8(dst), R8(src)) => { // SBC A, B
-                let a = self.get_r8(dst);               
-                let value = self.get_r8(src);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_r8(dst, result);
-                
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
-            },
-            (R8(dst), Ref16(src)) => { // SBC A, (HL)
-                let a = self.get_r8(dst);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_r8(dst, result);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
-
-            },
-            (R8(dst), D8) => {
-
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(dst);               
-                let carry = if self.get_flag_c() {1u8} else {0u8};
-
-                let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
-                let result = sub as u8;
-                self.set_r8(dst, result);
-
-                 // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                // Half-borrow: niibble low of A < nibble low of value + carry
-                self.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
-                // Global Borrow A < value + carry
-                self.set_flag_c((a as u16) < (value as u16 + carry as u16));
-            },
-            _=> panic!("Unimplemented SBC case {:?}, {:?}", dst, src),
-        }
-    }
-
-    fn and(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let a = self.get_r8(A);               
-                let value = self.get_r8(src);
-                let result = a & value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 1 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
-     
-            },
-
-            Ref16(src) => { // AND (HL)
-                let a = self.get_r8(A);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = a & value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 1 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false);
-
-            },
-            D8 => {
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(A);               
-                let result = a & value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 1 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(true);
-                self.set_flag_c(false); 
-            },
-            _ => panic!("Unimplemented AND case {:?}", src),
-        }
-    }
-
-
-    fn xor(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let a = self.get_r8(A);               
-                let value = self.get_r8(src);
-                let result = a ^ value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-     
-            },
-
-            Ref16(src) => { // XOR (HL)
-                let a = self.get_r8(A);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = a ^ value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-
-            },
-            D8 => {
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(A);               
-                let result = a ^ value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-            },
-            _ => panic!("Unimplemented XOR case {:?}", src),
-        }
-    }
-
-    fn or(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let a = self.get_r8(A);               
-                let value = self.get_r8(src);
-                let result = a | value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-     
-            },
-
-            Ref16(src) => { // OR (HL)
-                let a = self.get_r8(A);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = a | value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-
-            },
-            D8 => {
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(A);               
-                let result = a | value;
-                self.set_r8(A, result);
-
-                // Flags: Z 0 0 0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);  
-            },
-            _ => panic!("Unimplemented OR case {:?}", src),
-        }
-    } 
-
-    fn cp(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let a = self.get_r8(A);               
-                let value = self.get_r8(src);
-                let result = a.wrapping_sub(value);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-     
-            },
-
-            Ref16(src) => { // CP (HL)
-                let a = self.get_r8(A);               
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = a.wrapping_sub(value);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-
-            },
-            D8 => {
-                let value = self.fetch_byte(mmu);
-                let a = self.get_r8(A);               
-                let result = a.wrapping_sub(value);
-
-                // Flags: Z 1 8-bit 8-bit
-                self.set_flag_z(result == 0);
-                self.set_flag_n(true);
-                self.set_flag_h((a & 0x0F) < (value & 0x0F));
-                self.set_flag_c(a < value);
-            },
-            _ => panic!("Unimplemented CP case {:?}", src),
-        }
-    }
-
-    fn pop(&mut self, mmu: &mut MMU<'a>, dst: Operand) {
-        match dst {
-            R16(dst) => {
-                let mut value = self.pop_word_stack(mmu);
-                // Flags are only hi bits
-                if matches!(dst, Reg16::AF) {
-                    value &= 0xFFF0;
-                }
-                self.set_r16(dst, value);
-            },
-            _ => panic!("Unimplemented POP case {:?}", dst),
-        }
-    }
-
-    fn push(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R16(src) => {
-                let mut value = self.get_r16(src);
-                if matches!(src, Reg16::AF) {
-                    //  Flags only bits 4-7 ZNHC
-                    value &= 0xFFF0;
-                }
-                self.push_word_stack(mmu, value);
-            },
-            _ => panic!("Unimplemented PUSH case {:?}", src),
-        }
-    } 
-
-    fn rst(&mut self, mmu: &mut MMU<'a>, value: u8) {
-        self.push_word_stack(mmu, self.pc);
-        match value {
-            0 => self.pc = 0x0000,
-            1 => self.pc = 0x0008,
-            2 => self.pc = 0x0010,
-            3 => self.pc = 0x0018,
-            4 => self.pc = 0x0020,
-            5 => self.pc = 0x0028,
-            6 => self.pc = 0x0030,
-            7 => self.pc = 0x0038,
-            _ => panic!("Unimplemented RST case {:?}", value),
-        }
-    }
-    
-    fn rlc(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let value = self.get_r8(src);
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_r8(src, result);
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let bit7 = (value & 0x80) >> 7;
-                let result = value << 1 | bit7;
-                self.set_addr(mmu, addr, result);
-
-                // Flags Z 0 0 B7
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit7 == 1);
-            }
-            _ => panic!("Unimplemented RLC case {:?}", src),
-        }
-    }
-
-
-    fn rrc(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let value = self.get_r8(src);
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_r8(src, result);
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let bit0 = value & 0x01;
-                let result = value >> 1 | (bit0 << 7);
-                self.set_addr(mmu, addr, result);
-
-                // Flags Z 0 0 B0
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(bit0 == 1);
-            }
-            _ => panic!("Unimplemented RRC case {:?}", src),
-        }
-    }
-
-
-    fn rl(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let old = self.get_r8(src);
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x80) != 0; // 0x80 = bit7
-                let value = (old << 1) | (carry_in);
-                self.set_r8(src, value);
-                
-                // Flags Z 0 0 R7
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let old = self.get_addr(mmu, addr);
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x80) != 0; // 0x80 = bit7
-                let value = (old << 1) | (carry_in);
-                self.set_addr(mmu, addr, value);
-                
-                // Flags Z 0 0 R7
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-            }
-            _ => panic!("Unimplemented RL case {:?}", src),
-        }
-    }
-
-    fn rr(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let old = self.get_r8(src);
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_r8(src, value);
-                
-                // Flags Z 0 0 R0
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let old = self.get_addr(mmu, addr);
-                let carry_in = if self.get_flag_c() {1} else {0};
-                let carry = (old & 0x01) != 0;
-                let value = (old >> 1) | (carry_in << 7);
-                self.set_addr(mmu, addr, value);
-                
-                // Flags Z 0 0 R0
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-            }
-            _ => panic!("Unimplemented RR case {:?}", src),
-        }
-    }
-
-
-
-    fn sla(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let old = self.get_r8(src);
-                let carry = (old & 0x80) != 0;
-                let value = old << 1;
-                self.set_r8(src, value);
-                
-                // Flags Z 0 0 R7
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let old = self.get_addr(mmu, addr);
-                let carry = (old & 0x80) != 0;
-                let value = old << 1;
-                self.set_addr(mmu, addr, value);
-                
-                // Flags Z 0 0 R7
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-            }
-            _ => panic!("Unimplemented SLA case {:?}", src),
-        }
-    }
-
-   fn sra(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let old = self.get_r8(src);
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                self.set_r8(src, value);
-                
-                // Flags Z 0 0 R0
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let old = self.get_addr(mmu, addr);
-                let carry = (old & 0x1) != 0;
-                let unchanged_bit = old & 0x80;
-                let value = (old >> 1) | unchanged_bit;
-                self.set_addr(mmu, addr, value);
-                
-                // Flags Z 0 0 R0
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-            }
-            _ => panic!("Unimplemented SRA case {:?}", src),
-        }
-    }
-
-    fn swap(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let value = self.get_r8(src);
-                let result = (value >> 4) | (value << 4);
-                self.set_r8(src, result);
-                
-                // Flags Z 0 0 0 
-                self.set_flag_z(result == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let value = self.get_addr(mmu, addr);
-                let result = (value >> 4) | (value << 4);
-                self.set_addr(mmu, addr, result);
-                
-                // Flags Z 0 0 0
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(false);
-            }
-            _ => panic!("Unimplemented SWAP case {:?}", src),
-        }
-    }
-
-    fn srl(&mut self, mmu: &mut MMU<'a>, src: Operand) {
-        match src {
-            R8(src) => {
-                let old = self.get_r8(src);
-                let carry = (old & 0x1) != 0;
-                let value = old >> 1;
-                self.set_r8(src, value);
-                
-                // Flags Z 0 0 R0 
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);
-
-            },
-            Ref16(src) => {
-                let addr = self.get_r16(src);
-                let old = self.get_addr(mmu, addr);
-                let carry = (old & 0x1) != 0;
-                let value = old >> 1;
-                self.set_addr(mmu, addr, value);
-                
-                // Flags Z 0 0 R0 
-                self.set_flag_z(value == 0);
-                self.set_flag_n(false);
-                self.set_flag_h(false);
-                self.set_flag_c(carry);            
-            }
-            _ => panic!("Unimplemented SRL case {:?}", src),
-        }
-    }
-
-    fn bit(&mut self, mmu: &mut MMU<'a>, bt: u8, reg: Operand) {
-            match reg {
-                R8(reg) => {
-                    let value = self.get_r8(reg);
-                    self.set_flag_z((value & (1 << bt)) == 0);
-                    self.set_flag_n(false);
-                    self.set_flag_h(true);
-
-                },
-                Ref16(reg) => {
-                    let addr = self.get_r16(reg);
-                    // flags  !rbit 0 1 -
-                    let value = self.get_addr(mmu, addr);
-                    self.set_flag_z((value & (1 << bt)) == 0);
-                    self.set_flag_n(false);
-                    self.set_flag_h(true);
-   
-                }
-                _ => panic!("Unimplemented BIT case {:?}, {:?}", bt, reg),
-            }
-    }
-
-    fn res(&mut self, mmu: &mut MMU<'a>, n: u8, reg: Operand) {
-            match reg {
-                R8(reg) => {
-                    let r = self.get_r8(reg);
-                    let value = r & !(1 << n);
-                    self.set_r8(reg, value);
-                },
-                Ref16(reg) => {
-                    let addr = self.get_r16(reg);
-                    let r = self.get_addr(mmu, addr);
-                    let value = r & !(1 << n);
-                    self.set_addr(mmu, addr, value);
-                }
-                _ => panic!("Unimplemented RES case {:?}, {:?}", n, reg),
-            }
-    } 
-    
-    fn set(&mut self, mmu: &mut MMU<'a>, n: u8, reg: Operand) {
-            match reg {
-                R8(reg) => {
-                    let r = self.get_r8(reg);
-                    let value = r | (1 << n);
-                    self.set_r8(reg, value);
-                },
-                Ref16(reg) => {
-                    let addr = self.get_r16(reg);
-                    let r = self.get_addr(mmu, addr);
-                    let value = r | (1 << n);
-                    self.set_addr(mmu, addr, value);
-                }
-                _ => panic!("Unimplemented RES case {:?}, {:?}", n, reg),
-            }
-    }
-
 
     fn execute_opcode(&mut self, mmu:&mut MMU<'a>, opcode: u8) {
         match opcode {
-            0x00 => { self.nop() }, // NOP
+            0x00 => { op::nop(self) }, // NOP
             0x01 => { // LD BC, d16
-                self.ld(mmu, R16(BC), D16);
+                op::ld(self, mmu, R16(BC), D16);
             },
             0x02 => {// LD (BC), A
-                self.ld(mmu, Ref16(BC), R8(A));
+                op::ld(self, mmu, Ref16(BC), R8(A));
 
             }
             0x03 => { //INC BC
-                self.inc(mmu, R16(BC));
+                op::inc(self, mmu, R16(BC));
             },
             0x04 => { // INC B
-                self.inc(mmu, R8(B));
+                op::inc(self, mmu, R8(B));
             },
             0x05 => { // DEC B
-                self.dec(mmu, R8(B));
+                op::dec(self, mmu, R8(B));
             },
             0x06 => { // LD B, d8
-                self.ld(mmu,R8(B), D8);
+                op::ld(self, mmu,R8(B), D8);
             },
             0x07 => { // RLCA
                 let a = self.get_a();
@@ -1598,25 +454,25 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit7 == 1);
             },
             0x08 => { // LD(d16), SP
-                self.ld(mmu, RefA16, R16(SP));
+                op::ld(self, mmu, RefA16, R16(SP));
             },
             0x09 => { // ADD HL, BC
-                self.add(mmu, R16(HL), R16(BC));
+                op::add(self, mmu, R16(HL), R16(BC));
             },
             0x0A => { // LD A, (BC)
-                self.ld(mmu, R8(A), Ref16(BC));
+                op::ld(self, mmu, R8(A), Ref16(BC));
             },
             0x0B => { //DEC BC
-                self.dec(mmu, R16(BC));
+                op::dec(self, mmu, R16(BC));
             },
             0x0C => { // INC C
-                self.inc(mmu, R8(C)); 
+                op::inc(self, mmu, R8(C)); 
             },
             0x0D => { // DEC C 
-                self.dec(mmu, R8(C));
+                op::dec(self, mmu, R8(C));
             },
             0x0E => { // LD c, d8
-                self.ld(mmu, R8(C), D8);
+                op::ld(self, mmu, R8(C), D8);
             },
             0x0F => { // RRCA
                 let a = self.get_a();
@@ -1630,25 +486,25 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit0 == 1);
             },
             0x10 => { // STOP
-                self.stop(mmu);
+                op::stop(self, mmu);
             },
             0x11 => { //LD DE,d16
-                self.ld(mmu, R16(DE), D16);
+                op::ld(self, mmu, R16(DE), D16);
             }, 
             0x12 => { // LD (DE), A
-                self.ld(mmu, Ref16(DE), R8(A));
+                op::ld(self, mmu, Ref16(DE), R8(A));
             },
             0x13 => { //INC DE
-                self.inc(mmu, R16(DE));
+                op::inc(self, mmu, R16(DE));
             },
             0x14 => { //INC D
-                self.inc(mmu, R8(D));
+                op::inc(self, mmu, R8(D));
             },
             0x15 => { // DEC D
-                self.dec(mmu, R8(D));
+                op::dec(self, mmu, R8(D));
             },
             0x16 => { // LD D, d8
-                self.ld(mmu,R8(D), D8);
+                op::ld(self, mmu,R8(D), D8);
             },
             0x17 => { // RLA
                 let old_carry = if self.get_flag_c() == true {1u8} else {0u8};
@@ -1664,25 +520,25 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(bit7 == 1);
             },
             0x18 => { // JR s8
-                self.jmp(mmu, JR_S8);
+                op::jmp(self, mmu, JR_S8);
             },
             0x19 => { // ADD HL, DE
-                self.add(mmu, R16(HL), R16(DE));
+                op::add(self, mmu, R16(HL), R16(DE));
             },
             0x1A => { // LD A, (DE)
-                self.ld(mmu, R8(A), Ref16(DE));
+                op::ld(self, mmu, R8(A), Ref16(DE));
             },
             0x1B => { //DEC DE
-                self.dec(mmu, R16(DE));
+                op::dec(self, mmu, R16(DE));
             },
             0x1C => { // INC E
-                self.inc(mmu, R8(E)); 
+                op::inc(self, mmu, R8(E)); 
             },
             0x1D => { // DEC E
-                self.dec(mmu, R8(E));
+                op::dec(self, mmu, R8(E));
             },
             0x1E => { // LD E, d8
-                self.ld(mmu, R8(E), D8);
+                op::ld(self, mmu, R8(E), D8);
 
             },
             0x1F => { // RRA
@@ -1697,49 +553,49 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(carry_out);
             },
             0x20 => { //JR NZ, s8
-               self.jmp(mmu, JR_NZ_S8);
+               op::jmp(self, mmu, JR_NZ_S8);
             },
             0x21 => {   //LD HL, d16
-                self.ld(mmu, R16(HL), D16);
+                op::ld(self, mmu, R16(HL), D16);
             },
             0x22 => { //LD (HL+), A
-                self.ld(mmu, AddrHL_INC, R8(A));
+                op::ld(self, mmu, AddrHL_INC, R8(A));
             },
             0x23 => { //INC HL
-                self.inc(mmu, R16(HL));
+                op::inc(self, mmu, R16(HL));
             },
             0x24 => { //INC H
-                self.inc(mmu, R8(H));
+                op::inc(self, mmu, R8(H));
                             },
             0x25 => { // DEC H 
-                self.dec(mmu, R8(H));
+                op::dec(self, mmu, R8(H));
             },
             0x26 => { // LD H, d8
-                self.ld(mmu,R8(H), D8);
+                op::ld(self, mmu,R8(H), D8);
             },
             0x27 => { // DAA
-               self.daa(mmu);
+               op::daa(self, mmu);
             },
             0x28 => { // JR Z, s8
-               self.jmp(mmu, JR_Z_S8); 
+               op::jmp(self, mmu, JR_Z_S8); 
             },
             0x29 => { // ADD HL, HL
-                self.add(mmu, R16(HL), R16(HL));
+                op::add(self, mmu, R16(HL), R16(HL));
             },
             0x2A => { // LD A, (HL+)
-                self.ld(mmu, R8(A), AddrHL_INC);
+                op::ld(self, mmu, R8(A), AddrHL_INC);
             },
             0x2B => { //DEC HL
-                self.dec(mmu, R16(HL));
+                op::dec(self, mmu, R16(HL));
             },
             0x2C => { // INC L 
-                self.inc(mmu, R8(L)); 
+                op::inc(self, mmu, R8(L)); 
             },
             0x2D => { // DEC L
-                self.dec(mmu, R8(L));
+                op::dec(self, mmu, R8(L));
             },
             0x2E => { // LD L, d8
-                self.ld(mmu, R8(L), D8);
+                op::ld(self, mmu, R8(L), D8);
             },
             0x2F => { // CPL
                 // Flags: - 1 1 -
@@ -1749,25 +605,25 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_h(true);
             },
             0x30 => { // JR NC, s8
-                self.jmp(mmu, JR_NC_S8); 
+                op::jmp(self, mmu, JR_NC_S8); 
             }
             0x31 => { // LD SP, d16
-                self.ld(mmu, R16(SP), D16);
+                op::ld(self, mmu, R16(SP), D16);
             },
             0x32 => { //LD (HL-), A
-                self.ld(mmu, AddrHL_DEC, R8(A));
+                op::ld(self, mmu, AddrHL_DEC, R8(A));
             },
             0x33 => { //INC SP
-                self.inc(mmu, R16(SP));
+                op::inc(self, mmu, R16(SP));
             },
             0x34 => { //INC (HL)
-                self.inc(mmu, Ref16(HL));
+                op::inc(self, mmu, Ref16(HL));
             },
             0x35 => { // DEC (HL)
-                self.dec(mmu, Ref16(HL));
+                op::dec(self, mmu, Ref16(HL));
             },
             0x36 => { // LD (HL), d8
-                self.ld(mmu, AddrHL, D8);
+                op::ld(self, mmu, AddrHL, D8);
             },
             0x37 => { // SCF
                 //Flags: - 0 0 1
@@ -1776,25 +632,25 @@ ima = {:04X}\t rom = {:04X}
                 self.set_flag_c(true);
             },
             0x38 => { // JR C, s8
-                self.jmp(mmu, JR_C_S8);
+                op::jmp(self, mmu, JR_C_S8);
             },
             0x39 => { // ADD HL, SP
-                self.add(mmu, R16(HL), R16(SP));
+                op::add(self, mmu, R16(HL), R16(SP));
             },
             0x3A => {// LD A, (HL-)
-                self.ld(mmu, R8(A), AddrHL_DEC);
+                op::ld(self, mmu, R8(A), AddrHL_DEC);
             },
             0x3B => { //DEC SP
-                self.dec(mmu, R16(SP));
+                op::dec(self, mmu, R16(SP));
             },
             0x3C => { // INC A
-                self.inc(mmu, R8(A)); 
+                op::inc(self, mmu, R8(A)); 
             },
             0x3D => { // DEC A
-                self.dec(mmu, R8(A));
+                op::dec(self, mmu, R8(A));
             },
             0x3E => { // LD a, d8
-                self.ld(mmu, R8(A), D8);
+                op::ld(self, mmu, R8(A), D8);
             },
             0x3F => { // CCF
                 //Flags: - 0 0 !CY
@@ -1804,167 +660,167 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x40 => { // LD B, B
-                self.ld(mmu, R8(B), R8(B));
+                op::ld(self, mmu, R8(B), R8(B));
             },
             0x41 => { // LD B, C
-                self.ld(mmu, R8(B), R8(C));
+                op::ld(self, mmu, R8(B), R8(C));
             },
             0x42 => { // LD B, D
-                self.ld(mmu, R8(B), R8(D));
+                op::ld(self, mmu, R8(B), R8(D));
             },
             0x43 => { // LD B, E
-                self.ld(mmu, R8(B), R8(E));
+                op::ld(self, mmu, R8(B), R8(E));
             },
             0x44 => { // LD B, H
-                self.ld(mmu, R8(B), R8(H));
+                op::ld(self, mmu, R8(B), R8(H));
             },
             0x45 => { // LD B, L
-                self.ld(mmu, R8(B), R8(L));
+                op::ld(self, mmu, R8(B), R8(L));
             },
             0x46 => { // LD B, (HL)
-                self.ld(mmu, R8(B), Ref16(HL));
+                op::ld(self, mmu, R8(B), Ref16(HL));
             },
             0x47 => { // LD B, A
-                self.ld(mmu, R8(B), R8(A));
+                op::ld(self, mmu, R8(B), R8(A));
             },
             0x48 => { // LD C, B
-                self.ld(mmu, R8(C), R8(B));
+                op::ld(self, mmu, R8(C), R8(B));
             },
             0x49 => { // LD C, C
-                self.ld(mmu, R8(C), R8(C));
+                op::ld(self, mmu, R8(C), R8(C));
             },
             0x4A => { // LD C, D
-                self.ld(mmu, R8(C), R8(D));
+                op::ld(self, mmu, R8(C), R8(D));
             },
             0x4B => { // LD C, E
-                self.ld(mmu, R8(C), R8(E));
+                op::ld(self, mmu, R8(C), R8(E));
             },
             0x4C => { // LD C, H
-                self.ld(mmu, R8(C), R8(H));
+                op::ld(self, mmu, R8(C), R8(H));
             },
             0x4D => { // LD C, L
-                self.ld(mmu, R8(C), R8(L));
+                op::ld(self, mmu, R8(C), R8(L));
             },
             0x4E => { // LD C, (HL)
-                self.ld(mmu, R8(C), Ref16(HL));
+                op::ld(self, mmu, R8(C), Ref16(HL));
             },
             0x4F => { // LD C, A
-                self.ld(mmu, R8(C), R8(A));
+                op::ld(self, mmu, R8(C), R8(A));
             },
             0x50 => { // LD D, B
-                self.ld(mmu, R8(D), R8(B));
+                op::ld(self, mmu, R8(D), R8(B));
             },
             0x51 => { // LD D, C
-                self.ld(mmu, R8(D), R8(C));
+                op::ld(self, mmu, R8(D), R8(C));
             },
             0x52 => { // LD D, D
-                self.ld(mmu, R8(D), R8(D));
+                op::ld(self, mmu, R8(D), R8(D));
             },
             0x53 => { // LD D, E
-                self.ld(mmu, R8(D), R8(E));
+                op::ld(self, mmu, R8(D), R8(E));
             },
             0x54 => { // LD D, H
-                self.ld(mmu, R8(D), R8(H));
+                op::ld(self, mmu, R8(D), R8(H));
             },
             0x55 => { // LD D, L
-                self.ld(mmu, R8(D), R8(L));
+                op::ld(self, mmu, R8(D), R8(L));
             },
             0x56 => { // LD D, (HL)
-                self.ld(mmu, R8(D), Ref16(HL));
+                op::ld(self, mmu, R8(D), Ref16(HL));
             },
             0x57 => { // LD D, A
-                self.ld(mmu, R8(D), R8(A));
+                op::ld(self, mmu, R8(D), R8(A));
             },
             0x58 => { // LD E, B
-                self.ld(mmu, R8(E), R8(B));
+                op::ld(self, mmu, R8(E), R8(B));
             },
             0x59 => { // LD E, C
-                self.ld(mmu, R8(E), R8(C));
+                op::ld(self, mmu, R8(E), R8(C));
             },
             0x5A => { // LD E, D
-                self.ld(mmu, R8(E), R8(D));
+                op::ld(self, mmu, R8(E), R8(D));
             },
             0x5B => { // LD E, E
-                self.ld(mmu, R8(E), R8(E));
+                op::ld(self, mmu, R8(E), R8(E));
             },
             0x5C => { // LD E, H
-                self.ld(mmu, R8(E), R8(H));
+                op::ld(self, mmu, R8(E), R8(H));
             },
             0x5D => { // LD E, L
-                self.ld(mmu, R8(E), R8(L));
+                op::ld(self, mmu, R8(E), R8(L));
             },
             0x5E => { // LD E, (HL)
-                self.ld(mmu, R8(E), Ref16(HL));
+                op::ld(self, mmu, R8(E), Ref16(HL));
             },
             0x5F => { // LD E, A
-                self.ld(mmu, R8(E), R8(A));
+                op::ld(self, mmu, R8(E), R8(A));
             },
             0x60 => { // LD H, B
-                self.ld(mmu, R8(H), R8(B));
+                op::ld(self, mmu, R8(H), R8(B));
             },
             0x61 => { // LD H, C
-                self.ld(mmu, R8(H), R8(C));
+                op::ld(self, mmu, R8(H), R8(C));
             },
             0x62 => { // LD H, D
-                self.ld(mmu, R8(H), R8(D));
+                op::ld(self, mmu, R8(H), R8(D));
             },
             0x63 => { // LD H, E
-                self.ld(mmu, R8(H), R8(E));
+                op::ld(self, mmu, R8(H), R8(E));
             },
             0x64 => { // LD H, H
-                self.ld(mmu, R8(H), R8(H));
+                op::ld(self, mmu, R8(H), R8(H));
             },
             0x65 => { // LD H, L
-                self.ld(mmu, R8(H), R8(L));
+                op::ld(self, mmu, R8(H), R8(L));
             },
             0x66 => { // LD H, (HL)
-                self.ld(mmu, R8(H), Ref16(HL));
+                op::ld(self, mmu, R8(H), Ref16(HL));
             },
             0x67 => { // LD H, A
-                self.ld(mmu, R8(H), R8(A));
+                op::ld(self, mmu, R8(H), R8(A));
             },
 
             0x68 => { // LD L, B
-                self.ld(mmu, R8(L), R8(B));
+                op::ld(self, mmu, R8(L), R8(B));
             },
             0x69 => { // LD L, C
-                self.ld(mmu, R8(L), R8(C));
+                op::ld(self, mmu, R8(L), R8(C));
             },
             0x6A => { // LD L, D
-                self.ld(mmu, R8(L), R8(D));
+                op::ld(self, mmu, R8(L), R8(D));
             },
             0x6B => { // LD L, E
-                self.ld(mmu, R8(L), R8(E));
+                op::ld(self, mmu, R8(L), R8(E));
             },
             0x6C => { // LD L, H
-                self.ld(mmu, R8(L), R8(H));
+                op::ld(self, mmu, R8(L), R8(H));
             },
             0x6D => { // LD L, L
-                self.ld(mmu, R8(L), R8(L));
+                op::ld(self, mmu, R8(L), R8(L));
             },
             0x6E => { // LD L, (HL)
-                self.ld(mmu, R8(L), Ref16(HL));
+                op::ld(self, mmu, R8(L), Ref16(HL));
             },
             0x6F => { // LD L, A
-                self.ld(mmu, R8(L), R8(A));
+                op::ld(self, mmu, R8(L), R8(A));
             },
             0x70 => { // LD (HL), B
-                self.ld(mmu, Ref16(HL), R8(B));
+                op::ld(self, mmu, Ref16(HL), R8(B));
             },
             0x71 => { // LD (HL), C
-                self.ld(mmu, Ref16(HL), R8(C));
+                op::ld(self, mmu, Ref16(HL), R8(C));
             },
             0x72 => { // LD (HL), D
-                self.ld(mmu, Ref16(HL), R8(D));
+                op::ld(self, mmu, Ref16(HL), R8(D));
             },
             0x73 => { // LD (HL), E
-                self.ld(mmu, Ref16(HL), R8(E));
+                op::ld(self, mmu, Ref16(HL), R8(E));
             },
             0x74 => { // LD (HL), H
-                self.ld(mmu, Ref16(HL), R8(H));
+                op::ld(self, mmu, Ref16(HL), R8(H));
             },
             0x75 => { // LD (HL), L
-                self.ld(mmu, Ref16(HL), R8(L));
+                op::ld(self, mmu, Ref16(HL), R8(L));
             },
             0x76 => { // HALT
                 if self.ime {
@@ -1983,385 +839,385 @@ ima = {:04X}\t rom = {:04X}
 
             },
             0x77 => { // LD (HL), A
-                self.ld(mmu, Ref16(HL), R8(A));
+                op::ld(self, mmu, Ref16(HL), R8(A));
             },
             0x78 => { // LD A, B
-                self.ld(mmu, R8(A), R8(B));
+                op::ld(self, mmu, R8(A), R8(B));
             },
             0x79 => { // LD A, C
-                self.ld(mmu, R8(A), R8(C));
+                op::ld(self, mmu, R8(A), R8(C));
             },
             0x7A => { // LD A, D
-                self.ld(mmu, R8(A), R8(D));
+                op::ld(self, mmu, R8(A), R8(D));
             },
             0x7B => { // LD A, E
-                self.ld(mmu, R8(A), R8(E));
+                op::ld(self, mmu, R8(A), R8(E));
             },
             0x7C => { // LD A, H
-                self.ld(mmu, R8(A), R8(H));
+                op::ld(self, mmu, R8(A), R8(H));
             },
             0x7D => { // LD A, L
-                self.ld(mmu, R8(A), R8(L));
+                op::ld(self, mmu, R8(A), R8(L));
             },
             0x7E => { // LD A, (HL)
-                self.ld(mmu, R8(A), Ref16(HL));
+                op::ld(self, mmu, R8(A), Ref16(HL));
             },
             0x7F => { // LD A, A
-                self.ld(mmu, R8(A), R8(A));
+                op::ld(self, mmu, R8(A), R8(A));
             },
             0x80 => { // ADD A, B
-                self.add(mmu, R8(A), R8(B));
+                op::add(self, mmu, R8(A), R8(B));
             },
             0x81 => { // ADD A, C
-                self.add(mmu, R8(A), R8(C));
+                op::add(self, mmu, R8(A), R8(C));
             },
             0x82 => { // ADD A, D
-                self.add(mmu, R8(A), R8(D));
+                op::add(self, mmu, R8(A), R8(D));
             },
             0x83 => { // ADD A, E
-                self.add(mmu, R8(A), R8(E));
+                op::add(self, mmu, R8(A), R8(E));
             },
             0x84 => { // ADD A, H 
-                self.add(mmu, R8(A), R8(H));
+                op::add(self, mmu, R8(A), R8(H));
             },
             0x85 => { // ADD A, L
-                self.add(mmu, R8(A), R8(L));
+                op::add(self, mmu, R8(A), R8(L));
             },
             0x86 => { // ADD A, (HL)
-                self.add(mmu, R8(A), Ref16(HL));
+                op::add(self, mmu, R8(A), Ref16(HL));
             },
             0x87 => { // ADD A, A
-                self.add(mmu, R8(A), R8(A));
+                op::add(self, mmu, R8(A), R8(A));
             },
             0x88 => { // ADC A, B
-                self.adc(mmu, R8(A), R8(B));
+                op::adc(self, mmu, R8(A), R8(B));
             },
             0x89 => { // ADC A, C
-                self.adc(mmu, R8(A), R8(C));
+                op::adc(self, mmu, R8(A), R8(C));
             },
             0x8A => { // ADC A, D
-                self.adc(mmu, R8(A), R8(D));
+                op::adc(self, mmu, R8(A), R8(D));
             },
             0x8B => { // ADC A, E
-                self.adc(mmu, R8(A), R8(E));
+                op::adc(self, mmu, R8(A), R8(E));
             },
             0x8C => { // ADC A, H
-                self.adc(mmu, R8(A), R8(H));
+                op::adc(self, mmu, R8(A), R8(H));
             },
             0x8D => { // ADC A, L
-                self.adc(mmu, R8(A), R8(L));
+                op::adc(self, mmu, R8(A), R8(L));
             },
             0x8E => { // ADC A, (HL)
-                self.adc(mmu, R8(A), Ref16(HL)); 
+                op::adc(self, mmu, R8(A), Ref16(HL)); 
             },
             0x8F => { // ADC A, A
-                self.adc(mmu, R8(A), R8(A));
+                op::adc(self, mmu, R8(A), R8(A));
             },
             0x90 => { // SUB B
-                self.sub(mmu, R8(B));
+                op::sub(self, mmu, R8(B));
             },
             0x91 => { // SUB C
-                self.sub(mmu, R8(C));
+                op::sub(self, mmu, R8(C));
             },
             0x92 => { // SUB D
-                self.sub(mmu, R8(D));
+                op::sub(self, mmu, R8(D));
             },
             0x93 => { // SUB E
-                self.sub(mmu, R8(E));
+                op::sub(self, mmu, R8(E));
             },
             0x94 => { // SUB H
-                self.sub(mmu, R8(H));
+                op::sub(self, mmu, R8(H));
             },
             0x95 => { // SUB L
-                self.sub(mmu, R8(L));
+                op::sub(self, mmu, R8(L));
             },
             0x96 => { // SUB (HL)
-                self.sub(mmu, Ref16(HL));
+                op::sub(self, mmu, Ref16(HL));
             },
             0x97 => { // SUB A
-                self.sub(mmu, R8(A));
+                op::sub(self, mmu, R8(A));
             },
             0x98 => { // SBC A, B
-                self.sbc(mmu, R8(A), R8(B));
+                op::sbc(self, mmu, R8(A), R8(B));
             },
             0x99 => { // SBC A, C
-                self.sbc(mmu, R8(A), R8(C));
+                op::sbc(self, mmu, R8(A), R8(C));
             },
             0x9A => { // SBC A, D
-                self.sbc(mmu, R8(A), R8(D));
+                op::sbc(self, mmu, R8(A), R8(D));
             },
             0x9B => { // SBC A, E
-                self.sbc(mmu, R8(A), R8(E));
+                op::sbc(self, mmu, R8(A), R8(E));
             },
             0x9C => { // SBC A, H
-                self.sbc(mmu, R8(A), R8(H));
+                op::sbc(self, mmu, R8(A), R8(H));
             },
             0x9D => { // SBC A, L
-                self.sbc(mmu, R8(A), R8(L));
+                op::sbc(self, mmu, R8(A), R8(L));
             },
             0x9E => { // SBC A, (HL)
-                self.sbc(mmu, R8(A), Ref16(HL)); 
+                op::sbc(self, mmu, R8(A), Ref16(HL)); 
             },
             0x9F => { // SBC A, A
-                self.sbc(mmu, R8(A), R8(A));
+                op::sbc(self, mmu, R8(A), R8(A));
             },
             0xA0 => { // AND B
-                self.and(mmu, R8(B));
+                op::and(self, mmu, R8(B));
             },
             0xA1 => { // AND C
-                self.and(mmu, R8(C));
+                op::and(self, mmu, R8(C));
             },
             0xA2 => { // AND D
-                self.and(mmu, R8(D));
+                op::and(self, mmu, R8(D));
             },
             0xA3 => { // AND E
-                self.and(mmu, R8(E));
+                op::and(self, mmu, R8(E));
             },
             0xA4 => { // AND H
-                self.and(mmu, R8(H));
+                op::and(self, mmu, R8(H));
             },
             0xA5 => { // AND L
-                self.and(mmu, R8(L));
+                op::and(self, mmu, R8(L));
             },
             0xA6 => { // AND (HL)
-               self.and(mmu, Ref16(HL)); 
+               op::and(self, mmu, Ref16(HL)); 
             },
             0xA7 => { // AND A 
-                self.and(mmu, R8(A));
+                op::and(self, mmu, R8(A));
             },
             0xA8 => { // XOR B
-                self.xor(mmu, R8(B));
+                op::xor(self, mmu, R8(B));
             },
             0xA9 => { // XOR C
-                self.xor(mmu, R8(C));
+                op::xor(self, mmu, R8(C));
             },
             0xAA => { // XOR D
-                self.xor(mmu, R8(D));
+                op::xor(self, mmu, R8(D));
             },
             0xAB => { // XOR E
-                self.xor(mmu, R8(E));
+                op::xor(self, mmu, R8(E));
             },
             0xAC => { // XOR H
-                self.xor(mmu, R8(H));
+                op::xor(self, mmu, R8(H));
             },
             0xAD => { // XOR L
-                self.xor(mmu, R8(L));
+                op::xor(self, mmu, R8(L));
             },
             0xAE => { // XOR (HL)
-                self.xor(mmu, Ref16(HL));  
+                op::xor(self, mmu, Ref16(HL));  
             },
             0xAF => { // XOR A
-                self.xor(mmu, R8(A));
+                op::xor(self, mmu, R8(A));
             },
             0xB0 => { // OR B
-                self.or(mmu, R8(B));
+                op::or(self, mmu, R8(B));
             },
             0xB1 => { // OR C
-                self.or(mmu, R8(C));
+                op::or(self, mmu, R8(C));
             },
             0xB2 => { // OR D
-                self.or(mmu, R8(D));
+                op::or(self, mmu, R8(D));
             },
             0xB3 => { // OR E
-                self.or(mmu, R8(E));
+                op::or(self, mmu, R8(E));
             },
             0xB4 => { // OR H
-                self.or(mmu, R8(H));
+                op::or(self, mmu, R8(H));
             },
             0xB5 => { // OR L
-                self.or(mmu, R8(L));
+                op::or(self, mmu, R8(L));
             },
             0xB6 => { // OR (HL)
-                self.or(mmu, Ref16(HL));
+                op::or(self, mmu, Ref16(HL));
             },
             0xB7 => { // OR A
-                self.or(mmu, R8(A));
+                op::or(self, mmu, R8(A));
             },
             0xB8 => { // CP B
-                self.cp(mmu, R8(B));
+                op::cp(self, mmu, R8(B));
             },
             0xB9 => { // CP C
-                self.cp(mmu, R8(C));
+                op::cp(self, mmu, R8(C));
             },
             0xBA => { // CP D
-                self.cp(mmu, R8(D));
+                op::cp(self, mmu, R8(D));
             },
             0xBB => { // CP E
-                self.cp(mmu, R8(E));
+                op::cp(self, mmu, R8(E));
             },
             0xBC => { // CP H
-                self.cp(mmu, R8(H));
+                op::cp(self, mmu, R8(H));
             },
             0xBD => { // CP L
-                self.cp(mmu, R8(L));
+                op::cp(self, mmu, R8(L));
             },
             0xBE => { // CP (HL)
-                self.cp(mmu, Ref16(HL)); 
+                op::cp(self, mmu, Ref16(HL)); 
             },
             0xBF => { // CP A
-                self.cp(mmu, R8(A));
+                op::cp(self, mmu, R8(A));
             },
             0xC0=> { // RET NZ
-               self.jmp(mmu, RET_NZ); 
+               op::jmp(self, mmu, RET_NZ); 
 
             },
             0xC1 => { // POP BC
-                self.pop(mmu, R16(BC));
+                op::pop(self, mmu, R16(BC));
             },
             0xC2 => { // JP NZ, a16
-                self.jmp(mmu, JP_NZ_A16);
+                op::jmp(self, mmu, JP_NZ_A16);
             },
             0xC3 => { // JP a16
-                self.jmp(mmu, JP_A16);
+                op::jmp(self, mmu, JP_A16);
             },
             0xC4 => { // CALL NZ, a16
-                self.jmp(mmu, CALL_NZ_A16);
+                op::jmp(self, mmu, CALL_NZ_A16);
             },
             0xC5 => { // PUSH BC
-                self.push(mmu, R16(BC));
+                op::push(self, mmu, R16(BC));
             },
             0xC6 => { //ADD A, d8
-                self.add(mmu, R8(A), D8); 
+                op::add(self, mmu, R8(A), D8); 
 
             },
             0xC7 => { // RST 0
-                self.rst(mmu, 0);
+                op::rst(self, mmu, 0);
             },
             0xC8=> { // RET Z
-                self.jmp(mmu, RET_Z);
+                op::jmp(self, mmu, RET_Z);
             },
             0xC9 => { // RET
-                self.jmp(mmu, RET);
+                op::jmp(self, mmu, RET);
             },
             0xCA => { // JP Z, a16
-                self.jmp(mmu, JP_Z_A16);
+                op::jmp(self, mmu, JP_Z_A16);
             },
             0xCB => {
                 self.execute_opcode_cb(mmu);
             },
             0xCC => { // CALL Z, a16
-                self.jmp(mmu, CALL_Z_A16);
+                op::jmp(self, mmu, CALL_Z_A16);
             },
             0xCD => { // CALL a16
-                self.jmp(mmu, CALL_A16); 
+                op::jmp(self, mmu, CALL_A16); 
             },
             0xCE => { // ADC A, d8
-                self.adc(mmu, R8(A), D8);
+                op::adc(self, mmu, R8(A), D8);
             },
             0xCF => { // RST 1
-                self.rst(mmu, 1);
+                op::rst(self, mmu, 1);
             },
             0xD0 => { // RET NC
-                self.jmp(mmu, RET_NC);
+                op::jmp(self, mmu, RET_NC);
             },
             0xD1 => { // POP DE
-                self.pop(mmu, R16(DE));
+                op::pop(self, mmu, R16(DE));
             },
             0xD2 => { // JP NC, a16
-                self.jmp(mmu, JP_NC_A16); 
+                op::jmp(self, mmu, JP_NC_A16); 
             },
             0xD4 => { // CALL NC, a16
-                self.jmp(mmu, CALL_NC_A16); 
+                op::jmp(self, mmu, CALL_NC_A16); 
             },
             0xD5 => { // PUSH DE
-                self.push(mmu, R16(DE));
+                op::push(self, mmu, R16(DE));
 
             }
             0xD6 => { // SUB d8
-               self.sub(mmu, D8); 
+               op::sub(self, mmu, D8); 
             },
             0xD7 => { // RST 2
-                self.rst(mmu, 2);
+                op::rst(self, mmu, 2);
             },
             0xD8 => { // RET C
-                self.jmp(mmu, RET_C);
+                op::jmp(self, mmu, RET_C);
             },
             0xD9 => { // RETI
-                self.jmp(mmu, RETI);
+                op::jmp(self, mmu, RETI);
             },
             0xDA => { // JP C, a16
-                self.jmp(mmu, JP_C_A16);
+                op::jmp(self, mmu, JP_C_A16);
             },
             0xDC => { // CALL C, a16
-                self.jmp(mmu, CALL_C_A16); 
+                op::jmp(self, mmu, CALL_C_A16); 
             },
             0xDE => { // SBC a, d8
-                self.sbc(mmu,R8(A), D8);                
+                op::sbc(self, mmu,R8(A), D8);                
             },
             0xDF => { // RST 3
-                self.rst(mmu, 3);
+                op::rst(self, mmu, 3);
             },
             0xE0 => { // LD (a8), A 
-               self.ld(mmu, RefA8, R8(A)); 
+               op::ld(self, mmu, RefA8, R8(A)); 
             },
             0xE1 => { // POP HL
-                self.pop(mmu, R16(HL));
+                op::pop(self, mmu, R16(HL));
             },
             0xE2 => { // LD (C), A
-                self.ld(mmu, Ref8(C), R8(A));
+                op::ld(self, mmu, Ref8(C), R8(A));
             },
             0xE5 => { // PUSH HL
-                self.push(mmu, R16(HL));
+                op::push(self, mmu, R16(HL));
             },
             0xE6 => { // AND d8
-               self.and(mmu, D8); 
+               op::and(self, mmu, D8); 
             },
             0xE7 => { // RST 4
-                self.rst(mmu, 4);
+                op::rst(self, mmu, 4);
             },
             0xE8 => { // ADD SP, s8
-                self.add(mmu, R16(SP), S8);           
+                op::add(self, mmu, R16(SP), S8);           
             },
             0xE9 => { // JP HL
-                self.jmp(mmu, JP_HL);
+                op::jmp(self, mmu, JP_HL);
             },
             0xEA => { // LD (a16), A
-                self.ld(mmu, RefA16, R8(A));
+                op::ld(self, mmu, RefA16, R8(A));
             },
             0xEE => { // XOR d8
-                self.xor(mmu, D8);
+                op::xor(self, mmu, D8);
             },
             0xEF => { // RST 5
-                self.rst(mmu, 5);
+                op::rst(self, mmu, 5);
             },
             0xF0 => { // LD A, (a8)
-                self.ld(mmu, R8(A), RefA8);
+                op::ld(self, mmu, R8(A), RefA8);
             },
             0xF1 => { // POP AF
-                self.pop(mmu, R16(AF));
+                op::pop(self, mmu, R16(AF));
             },
             0xF2 => { // LD A, (C)
-                self.ld(mmu, R8(A), Ref8(C));
+                op::ld(self, mmu, R8(A), Ref8(C));
             },
             0xF3 => { // DI
                 self.ime = false;
             },
             0xF5 => { // PUSH AF
-                self.push(mmu, R16(AF));
+                op::push(self, mmu, R16(AF));
             },
             0xF6 => { // OR d8
-                self.or(mmu, D8); 
+                op::or(self, mmu, D8); 
             },
             0xF7 => { // RST 6
-                self.rst(mmu, 6);
+                op::rst(self, mmu, 6);
             }, 
             0xF8 => { // LD HL, SP+s8
-                self.ld(mmu, R16(HL), R16(SP_PLUS_S8));
+                op::ld(self, mmu, R16(HL), R16(SP_PLUS_S8));
             },
             0xF9 => { // LD SP, HL
-                self.ld(mmu, R16(SP), R16(HL));
+                op::ld(self, mmu, R16(SP), R16(HL));
             }
             0xFA => { // LD A, (a16)
-                self.ld(mmu, R8(A), RefA16);
+                op::ld(self, mmu, R8(A), RefA16);
             },
             0xFB => { // EI
                 self.ei_pending = true;
             },
             0xFE => { // CP d8
-                self.cp(mmu, D8); 
+                op::cp(self, mmu, D8); 
             },
             0xFF => { // RST 7
-                self.rst(mmu, 7);
+                op::rst(self, mmu, 7);
             },
             _ => {panic!("Unimplemented opcode 0x{:02X}", opcode)}
         }
@@ -2379,780 +1235,780 @@ ima = {:04X}\t rom = {:04X}
         self.update_timer(mmu, instr.cycles as i16 - 2); // Delete the 2 Steps took again by 0xCB
         match opcode {
             0x00 => { // RLC B 
-                self.rlc(mmu, R8(B));
+                op::rlc(self, mmu, R8(B));
             },
             0x01 => { // RLC C
-                self.rlc(mmu, R8(C));
+                op::rlc(self, mmu, R8(C));
             },
             0x02 => { // RLC D
-                self.rlc(mmu, R8(D));
+                op::rlc(self, mmu, R8(D));
             },
             0x03 => { // RLC E
-                self.rlc(mmu, R8(E));
+                op::rlc(self, mmu, R8(E));
             },
             0x04 => { // RLC H
-                self.rlc(mmu, R8(H));
+                op::rlc(self, mmu, R8(H));
             },
             0x05 => { // RLC L
-                self.rlc(mmu, R8(L));
+                op::rlc(self, mmu, R8(L));
             },
             0x06 => { // RLC (HL)
-                self.rlc(mmu, Ref16(HL));
+                op::rlc(self, mmu, Ref16(HL));
             },
             0x07 => { // RLC A
-                self.rlc(mmu, R8(A));
+                op::rlc(self, mmu, R8(A));
             },
             0x08 => { // RRC B
-                self.rrc(mmu, R8(B));
+                op::rrc(self, mmu, R8(B));
             },
             0x09 => { // RRC C
-                self.rrc(mmu, R8(C));
+                op::rrc(self, mmu, R8(C));
             },
             0x0A => { // RRC D
-                self.rrc(mmu, R8(D));
+                op::rrc(self, mmu, R8(D));
             },
             0x0B => { // RRC E
-                self.rrc(mmu, R8(E));
+                op::rrc(self, mmu, R8(E));
             },
             0x0C => { // RRC H
-                self.rrc(mmu, R8(H));
+                op::rrc(self, mmu, R8(H));
             },
             0x0D => { // RRC L
-                self.rrc(mmu, R8(L));
+                op::rrc(self, mmu, R8(L));
             },
             0x0E => { // RRC (HL)
-                self.rrc(mmu, Ref16(HL));
+                op::rrc(self, mmu, Ref16(HL));
             },
             0x0F => { // RRC A
-                self.rrc(mmu, R8(A));
+                op::rrc(self, mmu, R8(A));
             },
             0x10 => { // RL B
-                self.rl(mmu, R8(B));
+                op::rl(self, mmu, R8(B));
             },
             0x11 => { // RL C
-                self.rl(mmu, R8(C));
+                op::rl(self, mmu, R8(C));
             },
             0x12 => { // RL D
-                self.rl(mmu, R8(D));
+                op::rl(self, mmu, R8(D));
             },
             0x13 => { // RL E
-                self.rl(mmu, R8(E));
+                op::rl(self, mmu, R8(E));
             },
             0x14 => { // RL H
-                self.rl(mmu, R8(H));
+                op::rl(self, mmu, R8(H));
             },
             0x15 => { // RL L
-                self.rl(mmu, R8(L));
+                op::rl(self, mmu, R8(L));
             },
             0x16 => { // RL (HL)
-                self.rl(mmu, Ref16(HL)); 
+                op::rl(self, mmu, Ref16(HL)); 
             },
             0x17 => { // RL A
-                self.rl(mmu, R8(A));
+                op::rl(self, mmu, R8(A));
             },
             0x18 => { // RR B 
-                self.rr(mmu, R8(B));
+                op::rr(self, mmu, R8(B));
             },
             0x19 => { // RR C
-                self.rr(mmu, R8(C));
+                op::rr(self, mmu, R8(C));
             },
             0x1A => { // RR D
-                self.rr(mmu, R8(D));
+                op::rr(self, mmu, R8(D));
             },
             0x1B => { // RR E
-                self.rr(mmu, R8(E));
+                op::rr(self, mmu, R8(E));
             },
             0x1C => { // RR H
-                self.rr(mmu, R8(H));
+                op::rr(self, mmu, R8(H));
             },
             0x1D => { // RR L
-                self.rr(mmu, R8(L));
+                op::rr(self, mmu, R8(L));
             },
             0x1E => { // RR (HL)
-                self.rr(mmu, Ref16(HL));
+                op::rr(self, mmu, Ref16(HL));
             },
             0x1F => { // RR A
-                self.rr(mmu, R8(A));
+                op::rr(self, mmu, R8(A));
             },
             0x20 => { // SLA B 
-                self.sla(mmu, R8(B));
+                op::sla(self, mmu, R8(B));
             },
             0x21 => { // SLA C
-                self.sla(mmu, R8(C));
+                op::sla(self, mmu, R8(C));
             },
             0x22 => { // SLA D
-                self.sla(mmu, R8(D));
+                op::sla(self, mmu, R8(D));
             },
             0x23 => { // SLA E 
-                self.sla(mmu, R8(E));
+                op::sla(self, mmu, R8(E));
             },
             0x24 => { // SLA H
-                self.sla(mmu, R8(H));
+                op::sla(self, mmu, R8(H));
             },
             0x25 => { // SLA L 
-                self.sla(mmu, R8(L));
+                op::sla(self, mmu, R8(L));
             },
             0x26 => { // SLA (HL)
-                self.sla(mmu, Ref16(HL));
+                op::sla(self, mmu, Ref16(HL));
             },
             0x27 => { // SLA A
-                self.sla(mmu, R8(A));
+                op::sla(self, mmu, R8(A));
             },
             0x28 => { // SRA B
-                self.sra(mmu, R8(B));
+                op::sra(self, mmu, R8(B));
             }, 
             0x29 => { // SRA C
-                self.sra(mmu, R8(C));
+                op::sra(self, mmu, R8(C));
             }, 
             0x2A => { // SRA D
-                self.sra(mmu, R8(D));
+                op::sra(self, mmu, R8(D));
             }, 
             0x2B => { // SRA E
-                self.sra(mmu, R8(E));
+                op::sra(self, mmu, R8(E));
             }, 
             0x2C => { // SRA H
-                self.sra(mmu, R8(H));
+                op::sra(self, mmu, R8(H));
             }, 
             0x2D => { // SRA L
-                self.sra(mmu, R8(L));
+                op::sra(self, mmu, R8(L));
             }, 
             0x2E => { // SRA (HL)
-                self.sra(mmu, Ref16(HL));
+                op::sra(self, mmu, Ref16(HL));
             }, 
             0x2F => { // SRA A
-                self.sra(mmu, R8(A));
+                op::sra(self, mmu, R8(A));
             }, 
             0x30 => { // SWAP B
-                self.swap(mmu, R8(B));
+                op::swap(self, mmu, R8(B));
             },
             0x31 => { // SWAP C
-                self.swap(mmu, R8(C));
+                op::swap(self, mmu, R8(C));
             },
             0x32 => { // SWAP D
-                self.swap(mmu, R8(D));
+                op::swap(self, mmu, R8(D));
             },
             0x33 => { // SWAP E
-                self.swap(mmu, R8(E));
+                op::swap(self, mmu, R8(E));
             },
             0x34 => { // SWAP H
-                self.swap(mmu, R8(H));
+                op::swap(self, mmu, R8(H));
             },
             0x35 => { // SWAP L
-                self.swap(mmu, R8(L));
+                op::swap(self, mmu, R8(L));
             },
             0x36 => { // SWAP (HL)
-                self.swap(mmu, Ref16(HL));
+                op::swap(self, mmu, Ref16(HL));
             },
             0x37 => { // SWAP A
-                self.swap(mmu, R8(A));
+                op::swap(self, mmu, R8(A));
             },
             0x38 => { // SRL B 
-                self.srl(mmu, R8(B));
+                op::srl(self, mmu, R8(B));
             },
             0x39 => { // SRL C
-                self.srl(mmu, R8(C));
+                op::srl(self, mmu, R8(C));
             },
             0x3A => { // SRL D
-                self.srl(mmu, R8(D));
+                op::srl(self, mmu, R8(D));
             },
             0x3B => { // SRL E
-                self.srl(mmu, R8(E));
+                op::srl(self, mmu, R8(E));
             },
             0x3C => { // SRL H
-                self.srl(mmu, R8(H));
+                op::srl(self, mmu, R8(H));
             },
             0x3D => { // SRL L
-                self.srl(mmu, R8(L));
+                op::srl(self, mmu, R8(L));
             },
             0x3E => { // SRL (HL)
-                self.srl(mmu, Ref16(HL));
+                op::srl(self, mmu, Ref16(HL));
             },
             0x3F => { // SRL A
-                self.srl(mmu, R8(A));
+                op::srl(self, mmu, R8(A));
             },
             0x40 => { // Bit 0
-                self.bit(mmu, 0, R8(B));
+                op::bit(self, mmu, 0, R8(B));
             },
             0x41 => { 
-                self.bit(mmu, 0, R8(C));
+                op::bit(self, mmu, 0, R8(C));
             },
             0x42 => { 
-                self.bit(mmu, 0, R8(D));
+                op::bit(self, mmu, 0, R8(D));
             },
             0x43 => { 
-                self.bit(mmu, 0, R8(E));
+                op::bit(self, mmu, 0, R8(E));
             },
             0x44 => { 
-                self.bit(mmu, 0, R8(H));
+                op::bit(self, mmu, 0, R8(H));
             },
             0x45 => { 
-                self.bit(mmu, 0, R8(L));
+                op::bit(self, mmu, 0, R8(L));
             },
             0x46 => { 
-                self.bit(mmu, 0, Ref16(HL));
+                op::bit(self, mmu, 0, Ref16(HL));
             },
             0x47 => { 
-                self.bit(mmu, 0, R8(A));
+                op::bit(self, mmu, 0, R8(A));
             },
             0x48 => { // Bit 1
-                self.bit(mmu, 1, R8(B));
+                op::bit(self, mmu, 1, R8(B));
             },
             0x49 => { 
-                self.bit(mmu, 1, R8(C));
+                op::bit(self, mmu, 1, R8(C));
             },
             0x4A => { 
-                self.bit(mmu, 1, R8(D));
+                op::bit(self, mmu, 1, R8(D));
             },
             0x4B => { 
-                self.bit(mmu, 1, R8(E));
+                op::bit(self, mmu, 1, R8(E));
             },
             0x4C => { 
-                self.bit(mmu, 1, R8(H));
+                op::bit(self, mmu, 1, R8(H));
             },
             0x4D => { 
-                self.bit(mmu, 1, R8(L));
+                op::bit(self, mmu, 1, R8(L));
             },
             0x4E => { 
-                self.bit(mmu, 1, Ref16(HL));
+                op::bit(self, mmu, 1, Ref16(HL));
             },
             0x4F => { 
-                self.bit(mmu, 1, R8(A));
+                op::bit(self, mmu, 1, R8(A));
             },
             0x50 => { // Bit 2
-                self.bit(mmu, 2, R8(B));
+                op::bit(self, mmu, 2, R8(B));
             },
             0x51 => { 
-                self.bit(mmu, 2, R8(C));
+                op::bit(self, mmu, 2, R8(C));
             },
             0x52 => { 
-                self.bit(mmu, 2, R8(D));
+                op::bit(self, mmu, 2, R8(D));
             },
             0x53 => { 
-                self.bit(mmu, 2, R8(E));
+                op::bit(self, mmu, 2, R8(E));
             },
             0x54 => { 
-                self.bit(mmu, 2, R8(H));
+                op::bit(self, mmu, 2, R8(H));
             },
             0x55 => { 
-                self.bit(mmu, 2, R8(L));
+                op::bit(self, mmu, 2, R8(L));
             },
             0x56 => { 
-                self.bit(mmu, 2, Ref16(HL));
+                op::bit(self, mmu, 2, Ref16(HL));
             },
             0x57 => { 
-                self.bit(mmu, 2, R8(A));
+                op::bit(self, mmu, 2, R8(A));
             },
             0x58 => { // Bit 3
-                self.bit(mmu, 3, R8(B));
+                op::bit(self, mmu, 3, R8(B));
             },
             0x59 => { 
-                self.bit(mmu, 3, R8(C));
+                op::bit(self, mmu, 3, R8(C));
             },
             0x5A => { 
-                self.bit(mmu, 3, R8(D));
+                op::bit(self, mmu, 3, R8(D));
             },
             0x5B => { 
-                self.bit(mmu, 3, R8(E));
+                op::bit(self, mmu, 3, R8(E));
             },
             0x5C => { 
-                self.bit(mmu, 3, R8(H));
+                op::bit(self, mmu, 3, R8(H));
             },
             0x5D => { 
-                self.bit(mmu, 3, R8(L));
+                op::bit(self, mmu, 3, R8(L));
             },
             0x5E => { 
-                self.bit(mmu, 3, Ref16(HL));
+                op::bit(self, mmu, 3, Ref16(HL));
             },
             0x5F => { 
-                self.bit(mmu, 3, R8(A));
+                op::bit(self, mmu, 3, R8(A));
             },
             0x60 => { // Bit 4
-                self.bit(mmu, 4, R8(B));
+                op::bit(self, mmu, 4, R8(B));
             },
             0x61 => { 
-                self.bit(mmu, 4, R8(C));
+                op::bit(self, mmu, 4, R8(C));
             },
             0x62 => { 
-                self.bit(mmu, 4, R8(D));
+                op::bit(self, mmu, 4, R8(D));
             },
             0x63 => { 
-                self.bit(mmu, 4, R8(E));
+                op::bit(self, mmu, 4, R8(E));
             },
             0x64 => { 
-                self.bit(mmu, 4, R8(H));
+                op::bit(self, mmu, 4, R8(H));
             },
             0x65 => { 
-                self.bit(mmu, 4, R8(L));
+                op::bit(self, mmu, 4, R8(L));
             },
             0x66 => { 
-                self.bit(mmu, 4, Ref16(HL));
+                op::bit(self, mmu, 4, Ref16(HL));
             },
             0x67 => { 
-                self.bit(mmu, 4, R8(A));
+                op::bit(self, mmu, 4, R8(A));
             },
             0x68 => { // Bit 5
-               self.bit(mmu, 5, R8(B)); 
+               op::bit(self, mmu, 5, R8(B)); 
             },
             0x69 => { 
-               self.bit(mmu, 5, R8(C)); 
+               op::bit(self, mmu, 5, R8(C)); 
             },
             0x6A => { 
-               self.bit(mmu, 5, R8(D)); 
+               op::bit(self, mmu, 5, R8(D)); 
             },
             0x6B => { 
-               self.bit(mmu, 5, R8(E)); 
+               op::bit(self, mmu, 5, R8(E)); 
             },
             0x6C => { 
-               self.bit(mmu, 5, R8(H)); 
+               op::bit(self, mmu, 5, R8(H)); 
             },
             0x6D => { 
-               self.bit(mmu, 5, R8(L)); 
+               op::bit(self, mmu, 5, R8(L)); 
             },
             0x6E => { 
-               self.bit(mmu, 5, Ref16(HL)); 
+               op::bit(self, mmu, 5, Ref16(HL)); 
             },
             0x6F => { 
-               self.bit(mmu, 5, R8(A)); 
+               op::bit(self, mmu, 5, R8(A)); 
             },
              0x70 => { // Bit 6
                 
-                self.bit(mmu, 6, R8(B));
+                op::bit(self, mmu, 6, R8(B));
             },
             0x71 => { 
                 
-                self.bit(mmu, 6, R8(C));
+                op::bit(self, mmu, 6, R8(C));
             },
             0x72 => { 
                 
-                self.bit(mmu, 6, R8(D));
+                op::bit(self, mmu, 6, R8(D));
             },
             0x73 => { 
                 
-                self.bit(mmu, 6, R8(E));
+                op::bit(self, mmu, 6, R8(E));
             },
             0x74 => { 
                 
-                self.bit(mmu, 6, R8(H));
+                op::bit(self, mmu, 6, R8(H));
             },
             0x75 => { 
                 
-                self.bit(mmu, 6, R8(L));
+                op::bit(self, mmu, 6, R8(L));
             },
             0x76 => { 
                 
-                self.bit(mmu, 6, Ref16(HL));
+                op::bit(self, mmu, 6, Ref16(HL));
             },
             0x77 => { 
                 
-                self.bit(mmu, 6, R8(A));
+                op::bit(self, mmu, 6, R8(A));
             },
             0x78 => { // Bit 7
-                self.bit(mmu, 7, R8(B));
+                op::bit(self, mmu, 7, R8(B));
             },
             0x79 => { 
-                self.bit(mmu, 7, R8(C));
+                op::bit(self, mmu, 7, R8(C));
             },
             0x7A => { 
-                self.bit(mmu, 7, R8(D));
+                op::bit(self, mmu, 7, R8(D));
             },
             0x7B => { 
-                self.bit(mmu, 7, R8(E));
+                op::bit(self, mmu, 7, R8(E));
             },
             0x7C => { 
-                self.bit(mmu, 7, R8(H));
+                op::bit(self, mmu, 7, R8(H));
             },
             0x7D => { 
-                self.bit(mmu, 7, R8(L));
+                op::bit(self, mmu, 7, R8(L));
             },
             0x7E => { 
-                self.bit(mmu, 7, Ref16(HL));
+                op::bit(self, mmu, 7, Ref16(HL));
             },
             0x7F => { 
-                self.bit(mmu, 7, R8(A));
+                op::bit(self, mmu, 7, R8(A));
             },
             0x80 => { // RES 0
-                self.res(mmu, 0, R8(B));
+                op::res(self, mmu, 0, R8(B));
             },
             0x81 => { 
-               self.res(mmu, 0, R8(C)); 
+               op::res(self, mmu, 0, R8(C)); 
             },
             0x82 => { 
-               self.res(mmu, 0, R8(D)); 
+               op::res(self, mmu, 0, R8(D)); 
             },
             0x83 => { 
-               self.res(mmu, 0, R8(E)); 
+               op::res(self, mmu, 0, R8(E)); 
             },
             0x84 => { 
-               self.res(mmu, 0, R8(H)); 
+               op::res(self, mmu, 0, R8(H)); 
             },
             0x85 => { 
-               self.res(mmu, 0, R8(L)); 
+               op::res(self, mmu, 0, R8(L)); 
             },
             0x86 => { 
-                self.res(mmu, 0, Ref16(HL));
+                op::res(self, mmu, 0, Ref16(HL));
             },
             0x87 => { 
-               self.res(mmu, 0, R8(A)); 
+               op::res(self, mmu, 0, R8(A)); 
             },
             0x88 => { // RES 1
-               self.res(mmu, 1, R8(B)); 
+               op::res(self, mmu, 1, R8(B)); 
             },
             0x89 => { 
-               self.res(mmu, 1, R8(C)); 
+               op::res(self, mmu, 1, R8(C)); 
             },
             0x8A => { 
-               self.res(mmu, 1, R8(D)); 
+               op::res(self, mmu, 1, R8(D)); 
             },
             0x8B => { 
-               self.res(mmu, 1, R8(E)); 
+               op::res(self, mmu, 1, R8(E)); 
             },
             0x8C => { 
-               self.res(mmu, 1, R8(H)); 
+               op::res(self, mmu, 1, R8(H)); 
             },
             0x8D => { 
-               self.res(mmu, 1, R8(L)); 
+               op::res(self, mmu, 1, R8(L)); 
             },
             0x8E => { 
-               self.res(mmu, 1, Ref16(HL)); 
+               op::res(self, mmu, 1, Ref16(HL)); 
             },
             0x8F => { 
-               self.res(mmu, 1, R8(A)); 
+               op::res(self, mmu, 1, R8(A)); 
             },
             0x90 => { // RES 2
-               self.res(mmu, 2, R8(B));
+               op::res(self, mmu, 2, R8(B));
             },
             0x91 => { 
-               self.res(mmu, 2, R8(C));
+               op::res(self, mmu, 2, R8(C));
             },
             0x92 => { 
-               self.res(mmu, 2, R8(D));
+               op::res(self, mmu, 2, R8(D));
             },
             0x93 => { 
-               self.res(mmu, 2, R8(E));
+               op::res(self, mmu, 2, R8(E));
             },
             0x94 => { 
-               self.res(mmu, 2, R8(H));
+               op::res(self, mmu, 2, R8(H));
             },
             0x95 => { 
-               self.res(mmu, 2, R8(L));
+               op::res(self, mmu, 2, R8(L));
             },
             0x96 => { 
-               self.res(mmu, 2, Ref16(HL));
+               op::res(self, mmu, 2, Ref16(HL));
             },
             0x97 => { 
-               self.res(mmu, 2, R8(A));
+               op::res(self, mmu, 2, R8(A));
             },
             0x98 => { // RES 3
-               self.res(mmu, 3, R8(B)); 
+               op::res(self, mmu, 3, R8(B)); 
             },
             0x99 => { 
-               self.res(mmu, 3, R8(C)); 
+               op::res(self, mmu, 3, R8(C)); 
             },
             0x9A => { 
-               self.res(mmu, 3, R8(D)); 
+               op::res(self, mmu, 3, R8(D)); 
             },
             0x9B => { 
-               self.res(mmu, 3, R8(E)); 
+               op::res(self, mmu, 3, R8(E)); 
             },
             0x9C => { 
-               self.res(mmu, 3, R8(H)); 
+               op::res(self, mmu, 3, R8(H)); 
             },
             0x9D => { 
-               self.res(mmu, 3, R8(L)); 
+               op::res(self, mmu, 3, R8(L)); 
             },
             0x9E => { 
-               self.res(mmu, 3, Ref16(HL)); 
+               op::res(self, mmu, 3, Ref16(HL)); 
             },
             0x9F => { 
-               self.res(mmu, 3, R8(A)); 
+               op::res(self, mmu, 3, R8(A)); 
             },
             0xA0 => { // RES 4
-               self.res(mmu, 4, R8(B)); 
+               op::res(self, mmu, 4, R8(B)); 
             },
             0xA1 => { 
-               self.res(mmu, 4, R8(C)); 
+               op::res(self, mmu, 4, R8(C)); 
             },
             0xA2 => { 
-               self.res(mmu, 4, R8(D)); 
+               op::res(self, mmu, 4, R8(D)); 
             },
             0xA3 => { 
-               self.res(mmu, 4, R8(E)); 
+               op::res(self, mmu, 4, R8(E)); 
             },
             0xA4 => { 
-               self.res(mmu, 4, R8(H)); 
+               op::res(self, mmu, 4, R8(H)); 
             },
             0xA5 => { 
-               self.res(mmu, 4, R8(L)); 
+               op::res(self, mmu, 4, R8(L)); 
             },
             0xA6 => { 
-               self.res(mmu, 4, Ref16(HL)); 
+               op::res(self, mmu, 4, Ref16(HL)); 
             },
             0xA7 => { 
-               self.res(mmu, 4, R8(A)); 
+               op::res(self, mmu, 4, R8(A)); 
             },
             0xA8 => { // RES 5
-               self.res(mmu, 5, R8(B));
+               op::res(self, mmu, 5, R8(B));
             },
             0xA9 => { 
-               self.res(mmu, 5, R8(C));
+               op::res(self, mmu, 5, R8(C));
             },
             0xAA => { 
-               self.res(mmu, 5, R8(D));
+               op::res(self, mmu, 5, R8(D));
             },
             0xAB => { 
-               self.res(mmu, 5, R8(E));
+               op::res(self, mmu, 5, R8(E));
             },
             0xAC => { 
-               self.res(mmu, 5, R8(H));
+               op::res(self, mmu, 5, R8(H));
             },
             0xAD => { 
-               self.res(mmu, 5, R8(L));
+               op::res(self, mmu, 5, R8(L));
             },
             0xAE => { 
-               self.res(mmu, 5, Ref16(HL));
+               op::res(self, mmu, 5, Ref16(HL));
             },
             0xAF => { 
-               self.res(mmu, 5, R8(A));
+               op::res(self, mmu, 5, R8(A));
             },
             0xB0 => { // RES 6
-               self.res(mmu, 6, R8(B)); 
+               op::res(self, mmu, 6, R8(B)); 
             },
             0xB1 => { 
-               self.res(mmu, 6, R8(C)); 
+               op::res(self, mmu, 6, R8(C)); 
             },
             0xB2 => { 
-               self.res(mmu, 6, R8(D)); 
+               op::res(self, mmu, 6, R8(D)); 
             },
             0xB3 => { 
-               self.res(mmu, 6, R8(E)); 
+               op::res(self, mmu, 6, R8(E)); 
             },
             0xB4 => { 
-               self.res(mmu, 6, R8(H)); 
+               op::res(self, mmu, 6, R8(H)); 
             },
             0xB5 => { 
-               self.res(mmu, 6, R8(L)); 
+               op::res(self, mmu, 6, R8(L)); 
             },
             0xB6 => { 
-               self.res(mmu, 6, Ref16(HL)); 
+               op::res(self, mmu, 6, Ref16(HL)); 
             },
             0xB7 => { 
-               self.res(mmu, 6, R8(A)); 
+               op::res(self, mmu, 6, R8(A)); 
             },
             0xB8 => { // RES 7
-               self.res(mmu, 7, R8(B)); 
+               op::res(self, mmu, 7, R8(B)); 
             },
             0xB9 => { 
-               self.res(mmu, 7, R8(C)); 
+               op::res(self, mmu, 7, R8(C)); 
             },
             0xBA => { 
-               self.res(mmu, 7, R8(D)); 
+               op::res(self, mmu, 7, R8(D)); 
             },
             0xBB => { 
-               self.res(mmu, 7, R8(E)); 
+               op::res(self, mmu, 7, R8(E)); 
             },
             0xBC => { 
-               self.res(mmu, 7, R8(H)); 
+               op::res(self, mmu, 7, R8(H)); 
             },
             0xBD => { 
-               self.res(mmu, 7, R8(L)); 
+               op::res(self, mmu, 7, R8(L)); 
             },
             0xBE => { 
-               self.res(mmu, 7, Ref16(HL)); 
+               op::res(self, mmu, 7, Ref16(HL)); 
             },
             0xBF => { 
-               self.res(mmu, 7, R8(A)); 
+               op::res(self, mmu, 7, R8(A)); 
             },
             0xC0 => { // SET 0
-                self.set(mmu, 0, R8(B));
+                op::set(self, mmu, 0, R8(B));
             },
             0xC1 => { 
-               self.set(mmu, 0, R8(C)); 
+               op::set(self, mmu, 0, R8(C)); 
             },
             0xC2 => { 
-               self.set(mmu, 0, R8(D)); 
+               op::set(self, mmu, 0, R8(D)); 
             },
             0xC3 => { 
-               self.set(mmu, 0, R8(E)); 
+               op::set(self, mmu, 0, R8(E)); 
             },
             0xC4 => { 
-               self.set(mmu, 0, R8(H)); 
+               op::set(self, mmu, 0, R8(H)); 
             },
             0xC5 => { 
-               self.set(mmu, 0, R8(L)); 
+               op::set(self, mmu, 0, R8(L)); 
             },
             0xC6 => { 
-                self.set(mmu, 0, Ref16(HL));
+                op::set(self, mmu, 0, Ref16(HL));
             },
             0xC7 => { 
-               self.set(mmu, 0, R8(A)); 
+               op::set(self, mmu, 0, R8(A)); 
             },
             0xC8 => { // SET 1
-                self.set(mmu, 1, R8(B)); 
+                op::set(self, mmu, 1, R8(B)); 
             },
             0xC9 => { 
-                self.set(mmu, 1, R8(C)); 
+                op::set(self, mmu, 1, R8(C)); 
             },
             0xCA => { 
-                self.set(mmu, 1, R8(D)); 
+                op::set(self, mmu, 1, R8(D)); 
             },
             0xCB => { 
-                self.set(mmu, 1, R8(E)); 
+                op::set(self, mmu, 1, R8(E)); 
             },
             0xCC => { 
-                self.set(mmu, 1, R8(H)); 
+                op::set(self, mmu, 1, R8(H)); 
             },
             0xCD => { 
-                self.set(mmu, 1, R8(L)); 
+                op::set(self, mmu, 1, R8(L)); 
             },
             0xCE => { 
-                self.set(mmu, 1, Ref16(HL));
+                op::set(self, mmu, 1, Ref16(HL));
             },
             0xCF => { 
-                self.set(mmu, 1, R8(A)); 
+                op::set(self, mmu, 1, R8(A)); 
             },
             0xD0 => { // SET 2
-                self.set(mmu, 2, R8(B));
+                op::set(self, mmu, 2, R8(B));
             },
             0xD1 => { 
-                self.set(mmu, 2, R8(C));
+                op::set(self, mmu, 2, R8(C));
             },
             0xD2 => { 
-                self.set(mmu, 2, R8(D));
+                op::set(self, mmu, 2, R8(D));
             },
             0xD3 => { 
-                self.set(mmu, 2, R8(E));
+                op::set(self, mmu, 2, R8(E));
             },
             0xD4 => { 
-                self.set(mmu, 2, R8(H));
+                op::set(self, mmu, 2, R8(H));
             },
             0xD5 => { 
-                self.set(mmu, 2, R8(L));
+                op::set(self, mmu, 2, R8(L));
             },
             0xD6 => { 
-                self.set(mmu, 2, Ref16(HL));
+                op::set(self, mmu, 2, Ref16(HL));
             },
             0xD7 => { 
-                self.set(mmu, 2, R8(A));
+                op::set(self, mmu, 2, R8(A));
             },
             0xD8 => { // SET 3
-                self.set(mmu, 3, R8(B)); 
+                op::set(self, mmu, 3, R8(B)); 
             },
             0xD9 => { 
-                self.set(mmu, 3, R8(C)); 
+                op::set(self, mmu, 3, R8(C)); 
             },
             0xDA => { 
-                self.set(mmu, 3, R8(D)); 
+                op::set(self, mmu, 3, R8(D)); 
             },
             0xDB => { 
-                self.set(mmu, 3, R8(E)); 
+                op::set(self, mmu, 3, R8(E)); 
             },
             0xDC => { 
-                self.set(mmu, 3, R8(H)); 
+                op::set(self, mmu, 3, R8(H)); 
             },
             0xDD => { 
-                self.set(mmu, 3, R8(L)); 
+                op::set(self, mmu, 3, R8(L)); 
             },
             0xDE => { 
-                self.set(mmu, 3, Ref16(HL)); 
+                op::set(self, mmu, 3, Ref16(HL)); 
             },
             0xDF => { 
-                self.set(mmu, 3, R8(A)); 
+                op::set(self, mmu, 3, R8(A)); 
             },
             0xE0 => { // SET 4
-                self.set(mmu, 4, R8(B));
+                op::set(self, mmu, 4, R8(B));
             },
             0xE1 => { 
-                self.set(mmu, 4, R8(C));
+                op::set(self, mmu, 4, R8(C));
             },
             0xE2 => { 
-                self.set(mmu, 4, R8(D));
+                op::set(self, mmu, 4, R8(D));
             },
             0xE3 => { 
-                self.set(mmu, 4, R8(E));
+                op::set(self, mmu, 4, R8(E));
             },
             0xE4 => { 
-                self.set(mmu, 4, R8(H));
+                op::set(self, mmu, 4, R8(H));
             },
             0xE5 => { 
-                self.set(mmu, 4, R8(L));
+                op::set(self, mmu, 4, R8(L));
             },
             0xE6 => { 
-                self.set(mmu, 4, Ref16(HL)); 
+                op::set(self, mmu, 4, Ref16(HL)); 
             },
             0xE7 => { 
-                self.set(mmu, 4, R8(A));
+                op::set(self, mmu, 4, R8(A));
             },
             0xE8 => { // SET 5
-                self.set(mmu, 5, R8(B));
+                op::set(self, mmu, 5, R8(B));
             },
             0xE9 => { 
-                self.set(mmu, 5, R8(C));
+                op::set(self, mmu, 5, R8(C));
             },
             0xEA => { 
-                self.set(mmu, 5, R8(D));
+                op::set(self, mmu, 5, R8(D));
             },
             0xEB => { 
-                self.set(mmu, 5, R8(E));
+                op::set(self, mmu, 5, R8(E));
             },
             0xEC => { 
-                self.set(mmu, 5, R8(H));
+                op::set(self, mmu, 5, R8(H));
             },
             0xED => { 
-                self.set(mmu, 5, R8(L));
+                op::set(self, mmu, 5, R8(L));
             },
             0xEE => { 
-                self.set(mmu, 5, Ref16(HL)); 
+                op::set(self, mmu, 5, Ref16(HL)); 
             },
             0xEF => { 
-                self.set(mmu, 5, R8(A));
+                op::set(self, mmu, 5, R8(A));
             },
             0xF0 => { // SET 6
-                self.set(mmu, 6, R8(B)); 
+                op::set(self, mmu, 6, R8(B)); 
             },
             0xF1 => { 
-                self.set(mmu, 6, R8(C)); 
+                op::set(self, mmu, 6, R8(C)); 
             },
             0xF2 => { 
-                self.set(mmu, 6, R8(D)); 
+                op::set(self, mmu, 6, R8(D)); 
             },
             0xF3 => { 
-                self.set(mmu, 6, R8(E)); 
+                op::set(self, mmu, 6, R8(E)); 
             },
             0xF4 => { 
-                self.set(mmu, 6, R8(H)); 
+                op::set(self, mmu, 6, R8(H)); 
             },
             0xF5 => { 
-                self.set(mmu, 6, R8(L)); 
+                op::set(self, mmu, 6, R8(L)); 
             },
             0xF6 => { 
-                self.set(mmu, 6, Ref16(HL)); 
+                op::set(self, mmu, 6, Ref16(HL)); 
             },
             0xF7 => { 
-                self.set(mmu, 6, R8(A)); 
+                op::set(self, mmu, 6, R8(A)); 
             },
             0xF8 => { // SET 7
-                self.set(mmu, 7, R8(B)); 
+                op::set(self, mmu, 7, R8(B)); 
             },
             0xF9 => { 
-                self.set(mmu, 7, R8(C)); 
+                op::set(self, mmu, 7, R8(C)); 
             },
             0xFA => { 
-                self.set(mmu, 7, R8(D)); 
+                op::set(self, mmu, 7, R8(D)); 
             },
             0xFB => { 
-                self.set(mmu, 7, R8(E)); 
+                op::set(self, mmu, 7, R8(E)); 
             },
             0xFC => { 
-                self.set(mmu, 7, R8(H)); 
+                op::set(self, mmu, 7, R8(H)); 
             },
             0xFD => { 
-                self.set(mmu, 7, R8(L)); 
+                op::set(self, mmu, 7, R8(L)); 
             },
             0xFE => { 
-                self.set(mmu, 7, Ref16(HL)); 
+                op::set(self, mmu, 7, Ref16(HL)); 
             },
             0xFF => { 
-                self.set(mmu, 7, R8(A)); 
+                op::set(self, mmu, 7, R8(A)); 
             },
            _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             

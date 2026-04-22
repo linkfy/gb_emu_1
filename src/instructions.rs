@@ -1,8 +1,46 @@
+use crate::cpu::CPU;
+use crate::memory::MMU;
+
+#[derive(Copy, Clone, Debug)]
+pub enum Reg8 {A, B, C, D, E, H, L }
+#[derive(Copy, Clone, Debug)]
+pub enum Reg16 { AF, BC, DE, HL, SP, SP_PLUS_S8, HL_ADD, HL_SUB}
+#[derive(Copy, Clone, Debug)]
+pub enum Operand {
+    R8(Reg8),
+    R16(Reg16),
+    D8, S8, D16, 
+    AddrHL, AddrHL_INC, AddrHL_DEC,
+    RefA8, // LD (a8) // Direct valye
+    RefA16, // LD (d16) // Direct value
+    Ref8(Reg8),
+    Ref16(Reg16), 
+}
+#[derive(Copy, Clone, Debug)]
+pub enum JumpType {
+    JR_S8, JR_Z_S8, JR_C_S8, JR_NZ_S8, JR_NC_S8,
+
+    JP_HL, JP_A16, JP_Z_A16, JP_NZ_A16, JP_C_A16, JP_NC_A16,
+
+    RET, RETI, RET_NZ, RET_NC, RET_Z, RET_C,
+
+    CALL_A16, CALL_Z_A16, CALL_NZ_A16, CALL_C_A16, CALL_NC_A16,
+}
+
+use Reg8::*;
+use Reg16::*;
+use Operand::*;
+use JumpType::*;
+
+
+
 pub struct Instruction {
     pub name: &'static str,
     pub bytes: u16,
     pub cycles: u16,
 }
+
+
 
 pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "NOP", bytes: 1, cycles: 1},       // 0x0
@@ -521,3 +559,1131 @@ pub const OPCODES_CB: [Instruction; 256] = [
     Instruction {name: "SET 7, (HL)", bytes: 2, cycles: 4}, // 0xFE
     Instruction {name: "SET 7, A", bytes: 2, cycles: 2}, // 0xFF
 ];
+
+pub fn nop(cpu: &mut CPU) {}
+
+pub fn ld(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+    match(dst, src) {
+        (R8(r), D8) => {
+            let v = cpu.fetch_byte(mmu);
+            cpu.set_r8(r, v);
+        },
+        (R8(r_dst), R8(r_src)) => {
+            let value = cpu.get_r8(r_src);
+            cpu.set_r8(r_dst, value);
+        },
+        (R8(r8), Ref16(r16_addr)) => {
+            let r16_value = cpu.get_r16(r16_addr);
+            let v = cpu.get_addr(mmu, r16_value);
+            cpu.set_r8(r8, v);
+        },
+        (Ref8(r1), R8(r2)) => {
+            let r_dst = cpu.get_r8(r1);
+            let r_src = cpu.get_r8(r2);
+            let addr = 0xFF00 + r_dst as u16;
+            cpu.set_addr(mmu, addr, r_src);
+        },
+        (R8(r1), Ref8(r2)) => {
+            let r_src = cpu.get_r8(r2);
+            let addr = 0xFF00 + r_src as u16;
+            let value = cpu.get_addr(mmu, addr);
+            cpu.set_r8(r1, value);
+        },
+        (RefA8, R8(r)) => {
+            let addr_lo = cpu.fetch_byte(mmu);
+            let addr: u16 = 0xff00 + (addr_lo as u16);
+            let reg = cpu.get_r8(r);
+            cpu.set_addr(mmu, addr, reg);
+            
+        },
+        (R8(r), RefA8) => {
+            let addr_lo = cpu.fetch_byte(mmu);
+            let addr: u16 = 0xff00 + (addr_lo as u16);
+            let value = cpu.get_addr(mmu, addr);
+            cpu.set_r8(r, value);
+        },
+        (R16(r), D16 )  => {
+            let v = cpu.fetch_word(mmu);
+            cpu.set_r16(r, v);
+        },
+        (R16(r), R16(l)) => { // LD SP, HL | LD HL, SP+8
+            if matches!(r, HL) && matches!(l, SP_PLUS_S8){
+                let sp = cpu.sp;
+                let offset = cpu.fetch_byte(mmu) as i8;
+                let result = sp.wrapping_add_signed(offset as i16);
+
+                cpu.set_r16(r, result); 
+
+                // Flags: Flags: 0 0 16-bit 16-bit
+                cpu.set_flag_z(false);
+                cpu.set_flag_n(false);
+
+                cpu.set_flag_h( ((sp & 0x0F) + ((offset as u16) & 0x0F)) > 0x0F );
+                cpu.set_flag_c( ((sp & 0xFF) + ((offset as u16) & 0xFF)) > 0xFF );
+
+            } else {
+                let value = cpu.get_r16(l);
+                cpu.set_r16(r, value); 
+
+            }
+                        },
+        (RefA16, R8(r)) => {
+            let addr = cpu.fetch_word(mmu);
+            let reg = cpu.get_r8(r);
+            cpu.set_addr(mmu, addr, reg);
+        },
+        (R8(r), RefA16) => {
+           let addr = cpu.fetch_word(mmu);
+           let value = cpu.get_addr(mmu, addr);
+           cpu.set_r8(r, value);
+        },
+        (RefA16, R16(r)) => {
+            let addr = cpu.fetch_word(mmu);
+
+            let reg = cpu.get_r16(r);
+            let lo_sp: u8 = (reg & 0xFF) as u8;
+            let hi_sp: u8 = ((reg >>8) & 0xFF) as u8;
+
+            cpu.set_addr(mmu, addr, lo_sp);
+            cpu.set_addr(mmu, addr+1, hi_sp);
+
+        },
+         (Ref16(r16), R8(r8)) => {
+            let value = cpu.get_r8(r8);
+            let addr = cpu.get_r16(r16);
+            cpu.set_addr(mmu, addr, value);
+        },
+        (AddrHL, D8) => {
+            let value = cpu.fetch_byte(mmu);
+            let addr = cpu.hl;
+            cpu.set_addr(mmu, addr, value);
+        },
+        (R8(r8), AddrHL_INC,) => {
+            let addr = cpu.hl;
+            let addr_val = cpu.get_addr(mmu, addr);
+            cpu.set_r8(r8, addr_val);
+            cpu.hl = cpu.hl.wrapping_add(1);
+        },
+        (R8(r8), AddrHL_DEC,) => {
+            let addr = cpu.hl;
+            let addr_val = cpu.get_addr(mmu, addr);
+            cpu.set_r8(r8, addr_val);         
+            cpu.hl = cpu.hl.wrapping_sub(1);
+        },
+        (AddrHL_INC, R8(r8)) => {
+            let value = cpu.get_r8(r8);
+            let addr = cpu.hl;
+            cpu.set_addr(mmu, addr, value);
+            cpu.hl = cpu.hl.wrapping_add(1);
+        },
+        (AddrHL_DEC, R8(r8)) => {
+            let value = cpu.get_r8(r8);
+            let addr = cpu.hl;
+            cpu.set_addr(mmu, addr, value);
+            cpu.hl = cpu.hl.wrapping_sub(1);
+        },
+        
+        _=> panic!("Unimplemented LD case {:?} <- {:?}", dst, src)
+    }
+}
+
+
+pub fn stop(cpu: &mut CPU, mmu: &mut MMU) {
+    // Takes 2 bytes: read one more byte 
+    cpu.fetch_byte(mmu); // Just consume it
+    cpu.stopped = false; // TODO: Activate stop, cpu.request_reset()
+}
+
+pub fn jmp(cpu: &mut CPU, mmu: &mut MMU, jmp_t: JumpType) {
+    match jmp_t {
+
+        JP_HL | JP_A16 | JP_Z_A16 | JP_NZ_A16 | JP_C_A16 | JP_NC_A16 => {
+            match jmp_t { // JP
+                JP_HL => cpu.pc = cpu.hl, 
+                _=> { // A16 Cases
+                    let addr = cpu.fetch_word(mmu);
+                    match jmp_t {
+                        JP_A16 => cpu.pc = addr,
+                        JP_Z_A16 => if cpu.get_flag_z() { cpu.pc = addr; }, 
+                        JP_NZ_A16 => if !cpu.get_flag_z() { cpu.pc = addr; },
+                        JP_C_A16 => if cpu.get_flag_c() { cpu.pc = addr; },
+                        JP_NC_A16 => if !cpu.get_flag_c() { cpu.pc = addr; },
+                        _ => panic!("JMP ERROR TYPE"),
+                    }
+                },
+            }
+        }
+        JR_S8 | JR_Z_S8 | JR_C_S8 | JR_NZ_S8 | JR_NC_S8 => {
+            let offset: i8 = cpu.fetch_byte(mmu) as i8; // Jump relative signed 8bits
+            match jmp_t { // JR Case
+                JR_S8 => cpu.pc = cpu.pc.wrapping_add_signed(offset as i16),
+                JR_Z_S8 => if cpu.get_flag_z() == true { cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
+                JR_NZ_S8 => if !cpu.get_flag_z() { cpu.pc = ((cpu.pc as i16) + (offset as i16)) as u16; },
+                JR_C_S8 => if cpu.get_flag_c() == true {  cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
+                JR_NC_S8 =>  if cpu.get_flag_c() == false { cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
+                _=> {panic!("JR ERROR TYPE")},
+            }
+
+        },
+        RET_NZ | RET_Z => {
+            let z = cpu.get_flag_z();
+            if matches!(jmp_t, RET_Z) {
+                if z {
+                    let ret_addr  = cpu.pop_word_stack(mmu);
+                    cpu.pc = ret_addr; 
+                }
+            } else {
+                if !z {
+                    let ret_addr  = cpu.pop_word_stack(mmu);
+                    cpu.pc = ret_addr; 
+                }
+            }
+        },
+        RET_NC | RET_C => {
+            let c = cpu.get_flag_c();
+            if matches!(jmp_t, RET_C) {
+                if c {
+                    let ret_addr  = cpu.pop_word_stack(mmu);
+                    cpu.pc = ret_addr;
+                }
+            } else {
+                if !c {
+                    let ret_addr  = cpu.pop_word_stack(mmu);
+                    cpu.pc = ret_addr; 
+                }
+            }
+        },
+        RET | RETI => {
+            let ret_addr  = cpu.pop_word_stack(mmu);
+            cpu.pc = ret_addr;
+            if matches!(jmp_t, RETI) {cpu.ime = true}; // Re-enable interrupts
+        },
+        CALL_A16 | CALL_C_A16 | CALL_Z_A16 | CALL_NC_A16 | CALL_NZ_A16 => {
+            let addr = cpu.fetch_word(mmu);
+            let ret_addr = cpu.pc;
+            match jmp_t  {
+                CALL_A16 => {
+                    // Push PC+2 (return address) and jump to a16
+                    cpu.push_word_stack(mmu, ret_addr);
+                    cpu.pc = addr;
+
+                }
+                CALL_Z_A16 | CALL_NZ_A16 => {
+                    let z = cpu.get_flag_z();
+                    if matches!(jmp_t, CALL_Z_A16) {
+                       if z {
+                            cpu.push_word_stack(mmu, ret_addr);
+                            cpu.pc = addr;
+                       } 
+                    } else {
+                        if !z {
+                            cpu.push_word_stack(mmu, ret_addr);
+                            cpu.pc = addr;
+
+                        }
+
+                    }
+                },
+                CALL_C_A16 | CALL_NC_A16 => {
+                    let c = cpu.get_flag_c();
+                    if matches!(jmp_t, CALL_C_A16) {
+                        if c {
+                            cpu.push_word_stack(mmu, ret_addr);
+                            cpu.pc = addr;
+                        }
+                    } else {
+                        if !c {
+                            cpu.push_word_stack(mmu, ret_addr);
+                            cpu.pc = addr;
+
+                        }
+                    }
+                }
+
+               
+                _=> {panic!("CALL TYPE {:?} not implemented", jmp_t)}
+            }
+        },
+        _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
+    }
+}
+
+pub fn daa(cpu: &mut CPU, mmu: &mut MMU) {
+    let mut a = cpu.get_a();
+    let mut adjust: u8 = 0;
+    let mut new_carry = false;
+
+    let n = cpu.get_flag_n();
+    let h = cpu.get_flag_h();
+    let c = cpu.get_flag_c();
+
+    if !n {
+        if h || ((a & 0x0F) > 0x09) {
+            adjust |= 0x06;
+        }
+        if c || (a > 0x99) {
+            adjust |= 0x60;
+            new_carry = true;
+        }
+        a = a.wrapping_add(adjust);
+    } else {
+        if h {
+            adjust |= 0x06;
+        }
+        if c {
+            adjust |= 0x60;
+        }
+        a = a.wrapping_sub(adjust);
+    }
+
+    cpu.set_a(a);
+    cpu.set_flag_z(a == 0);
+    cpu.set_flag_h(false);
+    cpu.set_flag_c(new_carry || c);
+}
+
+
+pub fn inc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+        match dst  {
+            R8(r) => { // INC R8 
+                let old = cpu.get_r8(r);
+                let new_val = old.wrapping_add(1);
+                cpu.set_r8(r, new_val);
+
+                // Z 0 8-bit -
+                cpu.set_flag_z(new_val == 0);
+                cpu.set_flag_n(false);
+                cpu.set_flag_h((old & 0x0F) + 1 > 0x0F);
+            },
+            Ref16(r) => { // INC (HL)
+                let addr = cpu.get_r16(r);
+                let old = cpu.get_addr(mmu, addr);
+                let new_val = old.wrapping_add(1);
+                cpu.set_addr(mmu, addr, new_val);
+
+                // Doing flags Z 0 8-bit -
+                cpu.set_flag_z(new_val == 0);
+                cpu.set_flag_n(false);
+                cpu.set_flag_h((old & 0x0F) + 1 > 0x0F); 
+            }
+            R16(r) => { // INC R16
+                let reg_value = cpu.get_r16(r).wrapping_add(1);
+                cpu.set_r16(r, reg_value);
+            },
+            _=> panic!("Unimplemented INC case {:?}", dst)
+        }
+ }
+
+pub fn dec(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+        match dst  {
+            R8(r) => { // DEC R8 
+                let old = cpu.get_r8(r);
+                let new_val = old.wrapping_sub(1);
+                cpu.set_r8(r, new_val);
+              
+                //Flags: Z 1 8-bit -
+                cpu.set_r8(r, new_val);
+                cpu.set_flag_z(new_val == 0);
+                cpu.set_flag_n(true);
+                cpu.set_flag_h((old & 0x0F) == 0x0);
+            },
+            Ref16(r) => { // DEC (HL)
+                let addr = cpu.get_r16(r);
+                let old = cpu.get_addr(mmu, addr);
+                let new_val = old.wrapping_sub(1);
+     
+                //Flags: Z 1 8-bit -
+                cpu.set_addr(mmu, cpu.hl, new_val);
+                cpu.set_flag_z(new_val == 0);
+                cpu.set_flag_n(true);
+                cpu.set_flag_h((old & 0x0F) == 0x0);
+
+            },
+            R16(r) => { // DEC R16
+                let reg_value = cpu.get_r16(r).wrapping_sub(1);
+                cpu.set_r16(r, reg_value);
+            },               
+            _=> panic!("Unimplemented INC case {:?}", dst)
+        }
+ }
+
+pub fn add(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+     match (dst, src){
+        (R16(dst), R16(src)) => { // ADD HL, BC -> (destination, source)
+            let d = cpu.get_r16(dst);
+            let s = cpu.get_r16(src);
+            let result = d.wrapping_add(s);
+            
+            //Flags: - 0 16-bit 16-bit
+            cpu.set_flag_n(false);
+            cpu.set_flag_h( ((d & 0x0FFF) + (s & 0x0FFF)) > 0x0FFF);
+            cpu.set_flag_c( (d as u32) + (s as u32) > 0xFFFF);
+            
+            // Add after setting flags
+            cpu.set_r16(dst, result);
+        }, 
+        (R16(dst), S8) => {
+            let d = cpu.get_r16(dst);
+            let value: i8 = cpu.fetch_byte(mmu) as i8;
+            let result = d.wrapping_add_signed(value as i16); 
+
+            //Flags: 0 0 16-bit 16-bit
+            cpu.set_flag_z(false);
+            cpu.set_flag_n(false);
+            let val_16 = (value as i16) as u16;
+            cpu.set_flag_h(((d & 0x000F) + (val_16 & 0x000F)) > 0x000F);
+            cpu.set_flag_c(((d & 0x00FF) + (val_16 & 0x00FF)) > 0x00FF);
+
+
+            cpu.set_r16(dst, result);
+        }, 
+        (R8(dst), R8(src)) => {
+            let d = cpu.get_r8(dst);
+            let value = cpu.get_r8(src);
+            let result = d.wrapping_add(value);
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0x0F) + (value & 0x0F)) > 0xF);
+            cpu.set_flag_c((d as u16 + value as u16) > 0xFF);
+
+        },
+        (R8(dst), Ref16(src)) => { // ADD A, (HL)
+            let d = cpu.get_r8(dst);
+            let s = cpu.get_r16(src);
+            let src_value = cpu.get_addr(mmu, s);
+            let result = d.wrapping_add(src_value);
+            cpu.set_r8(dst, result);
+            
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0x0F) + (src_value & 0x0F)) > 0xF);
+            cpu.set_flag_c((d as u16 + src_value as u16) > 0xFF);
+
+        },
+        (R8(dst), D8) => {
+            //Flags: Z 0 8-bit 8-bit
+            let d = cpu.get_r8(dst);
+            let value = cpu.fetch_byte(mmu);
+            let result = d.wrapping_add(value);
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0xF) + (value & 0xF)) > 0xF);
+            cpu.set_flag_c((d as u16 + value as u16) > 0xFF);
+
+        },
+        _=> panic!("Unimplemented ADD case {:?}, {:?}", dst, src),
+     }
+ }
+
+pub fn adc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+     match (dst, src) {
+        (R8(dst), R8(src)) => {
+            let d = cpu.get_r8(dst);
+            let value = cpu.get_r8(src);
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+            
+            let sum = d as u16 + value as u16 + carry as u16;
+            let result = sum as u8;
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
+            cpu.set_flag_c(sum > 0xFF);
+
+        },
+        (R8(dst), Ref16(src)) => { // ADC A, (HL)
+            let d = cpu.get_r8(dst);
+            let s = cpu.get_r16(src);
+            let src_value = cpu.get_addr(mmu, s);
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+            
+            let sum = d as u16 + src_value as u16 + carry as u16;
+            let result = sum as u8;
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0x0F) + (src_value & 0x0F) + carry) > 0x0F);
+            cpu.set_flag_c(sum > 0xFF);
+
+        },
+        (R8(dst), D8) => {
+
+            let value = cpu.fetch_byte(mmu);
+            let d = cpu.get_r8(dst);
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+            
+            let sum = d as u16 + value as u16 + carry as u16;
+            let result = sum as u8;
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 0 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(((d & 0x0F) + (value & 0x0F) + carry) > 0x0F);
+            cpu.set_flag_c(sum > 0xFF);
+        },
+        _=> panic!("Unimplemented ADC case {:?}, {:?}", dst, src),
+     }
+ }
+
+pub fn sub(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let a = cpu.get_r8(A);               
+            let value = cpu.get_r8(src);
+            let result = a.wrapping_sub(value);
+            cpu.set_r8(A, result);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+ 
+        },
+
+        Ref16(src) => {
+            let a = cpu.get_r8(A);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = a.wrapping_sub(value);
+            cpu.set_r8(A, result);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+
+        },
+        D8 => {
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(A);               
+            let result = a.wrapping_sub(value);
+            cpu.set_r8(A, result);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+            
+        },
+        _ => panic!("Unimplemented SUB case {:?}", src),
+    }
+}
+
+pub fn sbc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+    match (dst, src) {
+
+        (R8(dst), R8(src)) => { // SBC A, B
+            let a = cpu.get_r8(dst);               
+            let value = cpu.get_r8(src);
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+
+            let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+            let result = sub as u8;
+            cpu.set_r8(dst, result);
+            
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            // Half-borrow: niibble low of A < nibble low of value + carry
+            cpu.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+            // Global Borrow A < value + carry
+            cpu.set_flag_c((a as u16) < (value as u16 + carry as u16));
+        },
+        (R8(dst), Ref16(src)) => { // SBC A, (HL)
+            let a = cpu.get_r8(dst);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+
+            let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+            let result = sub as u8;
+            cpu.set_r8(dst, result);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            // Half-borrow: niibble low of A < nibble low of value + carry
+            cpu.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+            // Global Borrow A < value + carry
+            cpu.set_flag_c((a as u16) < (value as u16 + carry as u16));
+
+        },
+        (R8(dst), D8) => {
+
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(dst);               
+            let carry = if cpu.get_flag_c() {1u8} else {0u8};
+
+            let sub = (a as u16).wrapping_sub(value as u16 + carry as u16);
+            let result = sub as u8;
+            cpu.set_r8(dst, result);
+
+             // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            // Half-borrow: niibble low of A < nibble low of value + carry
+            cpu.set_flag_h((a & 0x0F) < ((value & 0x0F) + carry));
+            // Global Borrow A < value + carry
+            cpu.set_flag_c((a as u16) < (value as u16 + carry as u16));
+        },
+        _=> panic!("Unimplemented SBC case {:?}, {:?}", dst, src),
+    }
+}
+
+pub fn and(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let a = cpu.get_r8(A);               
+            let value = cpu.get_r8(src);
+            let result = a & value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 1 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(true);
+            cpu.set_flag_c(false);
+ 
+        },
+
+        Ref16(src) => { // AND (HL)
+            let a = cpu.get_r8(A);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = a & value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 1 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(true);
+            cpu.set_flag_c(false);
+
+        },
+        D8 => {
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(A);               
+            let result = a & value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 1 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(true);
+            cpu.set_flag_c(false); 
+        },
+        _ => panic!("Unimplemented AND case {:?}", src),
+    }
+}
+
+
+pub fn xor(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let a = cpu.get_r8(A);               
+            let value = cpu.get_r8(src);
+            let result = a ^ value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+ 
+        },
+
+        Ref16(src) => { // XOR (HL)
+            let a = cpu.get_r8(A);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = a ^ value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+
+        },
+        D8 => {
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(A);               
+            let result = a ^ value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+        },
+        _ => panic!("Unimplemented XOR case {:?}", src),
+    }
+}
+
+pub fn or(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let a = cpu.get_r8(A);               
+            let value = cpu.get_r8(src);
+            let result = a | value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+ 
+        },
+
+        Ref16(src) => { // OR (HL)
+            let a = cpu.get_r8(A);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = a | value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+
+        },
+        D8 => {
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(A);               
+            let result = a | value;
+            cpu.set_r8(A, result);
+
+            // Flags: Z 0 0 0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);  
+        },
+        _ => panic!("Unimplemented OR case {:?}", src),
+    }
+} 
+
+pub fn cp(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let a = cpu.get_r8(A);               
+            let value = cpu.get_r8(src);
+            let result = a.wrapping_sub(value);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+ 
+        },
+
+        Ref16(src) => { // CP (HL)
+            let a = cpu.get_r8(A);               
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = a.wrapping_sub(value);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+
+        },
+        D8 => {
+            let value = cpu.fetch_byte(mmu);
+            let a = cpu.get_r8(A);               
+            let result = a.wrapping_sub(value);
+
+            // Flags: Z 1 8-bit 8-bit
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(true);
+            cpu.set_flag_h((a & 0x0F) < (value & 0x0F));
+            cpu.set_flag_c(a < value);
+        },
+        _ => panic!("Unimplemented CP case {:?}", src),
+    }
+}
+
+pub fn pop(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+    match dst {
+        R16(dst) => {
+            let mut value = cpu.pop_word_stack(mmu);
+            // Flags are only hi bits
+            if matches!(dst, Reg16::AF) {
+                value &= 0xFFF0;
+            }
+            cpu.set_r16(dst, value);
+        },
+        _ => panic!("Unimplemented POP case {:?}", dst),
+    }
+}
+
+pub fn push(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R16(src) => {
+            let mut value = cpu.get_r16(src);
+            if matches!(src, Reg16::AF) {
+                //  Flags only bits 4-7 ZNHC
+                value &= 0xFFF0;
+            }
+            cpu.push_word_stack(mmu, value);
+        },
+        _ => panic!("Unimplemented PUSH case {:?}", src),
+    }
+} 
+
+pub fn rst(cpu: &mut CPU, mmu: &mut MMU, value: u8) {
+    cpu.push_word_stack(mmu, cpu.pc);
+    match value {
+        0 => cpu.pc = 0x0000,
+        1 => cpu.pc = 0x0008,
+        2 => cpu.pc = 0x0010,
+        3 => cpu.pc = 0x0018,
+        4 => cpu.pc = 0x0020,
+        5 => cpu.pc = 0x0028,
+        6 => cpu.pc = 0x0030,
+        7 => cpu.pc = 0x0038,
+        _ => panic!("Unimplemented RST case {:?}", value),
+    }
+}
+
+pub fn rlc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let value = cpu.get_r8(src);
+            let bit7 = (value & 0x80) >> 7;
+            let result = value << 1 | bit7;
+            cpu.set_r8(src, result);
+            // Flags Z 0 0 B7
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(bit7 == 1);
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let bit7 = (value & 0x80) >> 7;
+            let result = value << 1 | bit7;
+            cpu.set_addr(mmu, addr, result);
+
+            // Flags Z 0 0 B7
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(bit7 == 1);
+        }
+        _ => panic!("Unimplemented RLC case {:?}", src),
+    }
+}
+
+
+pub fn rrc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let value = cpu.get_r8(src);
+            let bit0 = value & 0x01;
+            let result = value >> 1 | (bit0 << 7);
+            cpu.set_r8(src, result);
+            // Flags Z 0 0 B0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(bit0 == 1);
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let bit0 = value & 0x01;
+            let result = value >> 1 | (bit0 << 7);
+            cpu.set_addr(mmu, addr, result);
+
+            // Flags Z 0 0 B0
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(bit0 == 1);
+        }
+        _ => panic!("Unimplemented RRC case {:?}", src),
+    }
+}
+
+
+pub fn rl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let old = cpu.get_r8(src);
+            let carry_in = if cpu.get_flag_c() {1} else {0};
+            let carry = (old & 0x80) != 0; // 0x80 = bit7
+            let value = (old << 1) | (carry_in);
+            cpu.set_r8(src, value);
+            
+            // Flags Z 0 0 R7
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let old = cpu.get_addr(mmu, addr);
+            let carry_in = if cpu.get_flag_c() {1} else {0};
+            let carry = (old & 0x80) != 0; // 0x80 = bit7
+            let value = (old << 1) | (carry_in);
+            cpu.set_addr(mmu, addr, value);
+            
+            // Flags Z 0 0 R7
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+        }
+        _ => panic!("Unimplemented RL case {:?}", src),
+    }
+}
+
+pub fn rr(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let old = cpu.get_r8(src);
+            let carry_in = if cpu.get_flag_c() {1} else {0};
+            let carry = (old & 0x01) != 0;
+            let value = (old >> 1) | (carry_in << 7);
+            cpu.set_r8(src, value);
+            
+            // Flags Z 0 0 R0
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let old = cpu.get_addr(mmu, addr);
+            let carry_in = if cpu.get_flag_c() {1} else {0};
+            let carry = (old & 0x01) != 0;
+            let value = (old >> 1) | (carry_in << 7);
+            cpu.set_addr(mmu, addr, value);
+            
+            // Flags Z 0 0 R0
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+        }
+        _ => panic!("Unimplemented RR case {:?}", src),
+    }
+}
+
+
+
+pub fn sla(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let old = cpu.get_r8(src);
+            let carry = (old & 0x80) != 0;
+            let value = old << 1;
+            cpu.set_r8(src, value);
+            
+            // Flags Z 0 0 R7
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let old = cpu.get_addr(mmu, addr);
+            let carry = (old & 0x80) != 0;
+            let value = old << 1;
+            cpu.set_addr(mmu, addr, value);
+            
+            // Flags Z 0 0 R7
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+        }
+        _ => panic!("Unimplemented SLA case {:?}", src),
+    }
+}
+
+pub fn sra(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let old = cpu.get_r8(src);
+            let carry = (old & 0x1) != 0;
+            let unchanged_bit = old & 0x80;
+            let value = (old >> 1) | unchanged_bit;
+            cpu.set_r8(src, value);
+            
+            // Flags Z 0 0 R0
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let old = cpu.get_addr(mmu, addr);
+            let carry = (old & 0x1) != 0;
+            let unchanged_bit = old & 0x80;
+            let value = (old >> 1) | unchanged_bit;
+            cpu.set_addr(mmu, addr, value);
+            
+            // Flags Z 0 0 R0
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+        }
+        _ => panic!("Unimplemented SRA case {:?}", src),
+    }
+}
+
+pub fn swap(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let value = cpu.get_r8(src);
+            let result = (value >> 4) | (value << 4);
+            cpu.set_r8(src, result);
+            
+            // Flags Z 0 0 0 
+            cpu.set_flag_z(result == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let value = cpu.get_addr(mmu, addr);
+            let result = (value >> 4) | (value << 4);
+            cpu.set_addr(mmu, addr, result);
+            
+            // Flags Z 0 0 0
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(false);
+        }
+        _ => panic!("Unimplemented SWAP case {:?}", src),
+    }
+}
+
+pub fn srl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+    match src {
+        R8(src) => {
+            let old = cpu.get_r8(src);
+            let carry = (old & 0x1) != 0;
+            let value = old >> 1;
+            cpu.set_r8(src, value);
+            
+            // Flags Z 0 0 R0 
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);
+
+        },
+        Ref16(src) => {
+            let addr = cpu.get_r16(src);
+            let old = cpu.get_addr(mmu, addr);
+            let carry = (old & 0x1) != 0;
+            let value = old >> 1;
+            cpu.set_addr(mmu, addr, value);
+            
+            // Flags Z 0 0 R0 
+            cpu.set_flag_z(value == 0);
+            cpu.set_flag_n(false);
+            cpu.set_flag_h(false);
+            cpu.set_flag_c(carry);            
+        }
+        _ => panic!("Unimplemented SRL case {:?}", src),
+    }
+}
+
+pub fn bit(cpu: &mut CPU, mmu: &mut MMU, bt: u8, reg: Operand) {
+        match reg {
+            R8(reg) => {
+                let value = cpu.get_r8(reg);
+                cpu.set_flag_z((value & (1 << bt)) == 0);
+                cpu.set_flag_n(false);
+                cpu.set_flag_h(true);
+
+            },
+            Ref16(reg) => {
+                let addr = cpu.get_r16(reg);
+                // flags  !rbit 0 1 -
+                let value = cpu.get_addr(mmu, addr);
+                cpu.set_flag_z((value & (1 << bt)) == 0);
+                cpu.set_flag_n(false);
+                cpu.set_flag_h(true);
+
+            }
+            _ => panic!("Unimplemented BIT case {:?}, {:?}", bt, reg),
+        }
+}
+
+pub fn res(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
+        match reg {
+            R8(reg) => {
+                let r = cpu.get_r8(reg);
+                let value = r & !(1 << n);
+                cpu.set_r8(reg, value);
+            },
+            Ref16(reg) => {
+                let addr = cpu.get_r16(reg);
+                let r = cpu.get_addr(mmu, addr);
+                let value = r & !(1 << n);
+                cpu.set_addr(mmu, addr, value);
+            }
+            _ => panic!("Unimplemented RES case {:?}, {:?}", n, reg),
+        }
+} 
+
+pub fn set(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
+        match reg {
+            R8(reg) => {
+                let r = cpu.get_r8(reg);
+                let value = r | (1 << n);
+                cpu.set_r8(reg, value);
+            },
+            Ref16(reg) => {
+                let addr = cpu.get_r16(reg);
+                let r = cpu.get_addr(mmu, addr);
+                let value = r | (1 << n);
+                cpu.set_addr(mmu, addr, value);
+            }
+            _ => panic!("Unimplemented RES case {:?}, {:?}", n, reg),
+        }
+}
+
+
