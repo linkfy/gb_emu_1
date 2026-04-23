@@ -1,7 +1,6 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
-use hex::decode;
 
 #[derive(Debug)]
 pub struct ROM {
@@ -22,6 +21,7 @@ impl ROM {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hex::decode;
     #[test]
     fn load_rom() {
         // Load the rom

@@ -1,7 +1,6 @@
-use core::panic;
 use std::sync::{Arc, atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering}};
 
-use crate::{apu, memory::MMU};
+use crate::{memory::MMU};
 
 const WAVE_START: usize = 0x20;
 const FS_PERIOD_T: u32 = 8192; // 8192 tcycles -> 512Hz
@@ -20,6 +19,7 @@ pub struct APU {
 }
 
 #[repr(usize)]
+#[allow(unused)]
 enum NR {
     NR10 = 0x00, // FF10
     NR11 = 0x01, // FF11
@@ -114,13 +114,13 @@ const PULSE_CH2_REGS: PulseRegs = PulseRegs {
     nr3: NR::NR23 as usize,
     nr4: NR::NR24 as usize,
 };
-
-const PULSE_CH3_REGS: PulseRegs = PulseRegs {
-    nr1: NR::NR31 as usize,
-    nr2: NR::NR32 as usize,
-    nr3: NR::NR33 as usize,
-    nr4: NR::NR34 as usize,
-};
+//
+// const PULSE_CH3_REGS: PulseRegs = PulseRegs {
+//     nr1: NR::NR31 as usize,
+//     nr2: NR::NR32 as usize,
+//     nr3: NR::NR33 as usize,
+//     nr4: NR::NR34 as usize,
+// };
 
 impl APU {
     pub fn new(control: AudioControl) -> Self {
@@ -292,7 +292,7 @@ impl APU {
             2 => base * 0.5,
             _ => base * 0.25,
         };
-        mmu.audio_regs[NR::NR52 as usize] |= (1 << 2); // CH3 enable
+        mmu.audio_regs[NR::NR52 as usize] |= 1 << 2; // CH3 enable
         // Publish
         control.ch3_enabled.store(true, Ordering::Relaxed);
         control.ch3_freq_millihz.store((ch.freq_hz * 1000.0) as u32 , Ordering::Relaxed);
@@ -637,7 +637,7 @@ impl APU {
         
     }
 
-    fn pulse_apply_live(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
+    fn pulse_apply_live(_control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs, freq_changed: bool, duty_changed: bool) {
         let nr1 = mmu.audio_regs[regs.nr1];
         let nr3 = mmu.audio_regs[regs.nr3];
         let nr4 = mmu.audio_regs[regs.nr4];
@@ -652,7 +652,7 @@ impl APU {
         } 
     }
 
-    fn pulse_apply_trigger(control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs,) {
+    fn pulse_apply_trigger(_control: &AudioControl, mmu: &mut MMU, ch: &mut PulseChan, regs: PulseRegs,) {
         // calculate length timer 
         let nr1 = mmu.audio_regs[regs.nr1];
         let nr2 = mmu.audio_regs[regs.nr2];
@@ -689,7 +689,7 @@ impl APU {
         // Publish AudioControl happens in publish_mix() only
     }
 
-    fn pulse_force_off(control: &AudioControl, ch: &mut PulseChan) {
+    fn pulse_force_off(_control: &AudioControl, ch: &mut PulseChan) {
         ch.active= false;
         ch.amp = 0.0;
         ch.phase = 0.0;

@@ -1,16 +1,16 @@
 use core::panic;
 use crate::{input::JoypadState, rom::ROM};
-use std::{os::macos::raw::stat, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, Debug)]
-struct Mbc1State {
+pub struct Mbc1State {
     ram_enable: bool,
     rom_bank_low5: u8, // 1..31 (0 rectified to 1)
     bank_high2: u8,
     mode: u8, // 0 = ROM banking, 1 = RAM banking
 }
 #[derive(Clone, Copy, Debug)]
-struct Mbc3State {
+pub struct Mbc3State {
 
     ram_enable: bool,
     rom_bank: u8,
@@ -125,7 +125,7 @@ fn advance_rtc(state: &mut Mbc3State) {
 }
 
 #[derive(Clone, Copy, Debug)]
-enum Mbc {
+pub enum Mbc {
     None,
     Mbc1(Mbc1State),
     Mbc3(Mbc3State)
@@ -419,9 +419,7 @@ impl<'a> MMU<'a> {
             0xFFFF => {
                 self.ie
             }
-            _ => {
-                panic!("FETCH_BYTE: Not implemented MMU unexpected area");
-            }
+            //_ => {                panic!("FETCH_BYTE: Not implemented MMU unexpected area");}
         }
         
     }
@@ -530,10 +528,10 @@ impl<'a> MMU<'a> {
                     }, 
                 }
             },
-            _=> {
-                let cart_type = self.rom.data[0x0147];
-                panic!("MBC_WRITE: Unsuported cart type {:#04X} for write {:04X}", cart_type, addr);
-            }
+            // _=> {
+            //     let cart_type = self.rom.data[0x0147];
+            //     panic!("MBC_WRITE: Unsuported cart type {:#04X} for write {:04X}", cart_type, addr);
+            // }
         }
     }
 
@@ -621,9 +619,7 @@ impl<'a> MMU<'a> {
                 self.ie = value | 0xE0; // Bits 5-7 should be 1
              
             }
-            _ => {
-                panic!("SET_BYTE: Not implemented MMU unexpected area {:04X}", addr);
-            }
+            //_ => { panic!("SET_BYTE: Not implemented MMU unexpected area {:04X}", addr);}
         }
     }
 

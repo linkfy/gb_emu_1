@@ -4,21 +4,16 @@
 mod cpu;
 mod memory;
 mod rom;
-mod instructions;
 mod ppu;
 mod apu;
 mod input;
 
-use core::time;
-use std::cmp::min;
+//use core::time;
 use std::{fs, env, path::PathBuf, process};
-use std::io::{self, Read};
-use std::path::{Path};
 use std::time::{Duration, Instant};
 use std::{sync::atomic::Ordering};
-use cpal::Sample;
 use cpal::traits::StreamTrait;
-use cpal::{SampleRate, traits::{DeviceTrait, HostTrait}};
+use cpal::{traits::{DeviceTrait, HostTrait}};
 
 use cpu::CPU;
 use memory::{MMU, RtcSnapshot};
@@ -34,7 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     const GB_FPS: f64 = 59.7275;
     let frame_time = Duration::from_nanos((1_000_000_000.0 / GB_FPS) as u64); // ~16.742 ms
     
-    const KB_32: usize = 32 * 1024;
+    //const KB_32: usize = 32 * 1024;
     const WIDTH: usize = 160;
     const HEIGHT: usize = 144;
 
@@ -43,47 +38,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     const TILE_ROWS: usize = 24;
     const TILE_WIN_WIDTH: usize = TILE_COLS * TILE_SIZE; // 128
     const TILE_WIN_HEIGHT: usize = TILE_ROWS * TILE_SIZE; // 192
-
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/01-special.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/03-op sp,hl.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/04-op r,imm.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/05-op rp.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/06-ld r,r.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/07-jr,jp,call,ret,rst.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/08-misc instrs.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/09-op r,r.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/10-bit ops.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/11-op a,(hl).gb");
-    
-    
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/lcdon_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/lcdon_write_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/vblank_stat_intr-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/stat_lyc_onoff.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/stat_irq_blocking-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_1_2_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_oam_ok_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode0_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode0_timing_sprites-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/intr_2_mode3_timing-GS.gb");
-    //let rom_path =  Path::new("./blargg_test_roms/ppu/hblank_ly_scx_timing-GS.gb");
-
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mm.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-sp.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/instr_timing/instr_timing.gb");
-    
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-zd.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkr.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/02-interrupts.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/ppu/dmg-acid2.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/dr.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/tt.gb");
-    
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc1-pkg.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkr.gb");
-    // let rom_path =  Path::new("./blargg_test_roms/cpu_instrs/individual/mbc3-pkgl.gb");
 
     let rom_path = get_valid_rom_path_arg();
     
@@ -202,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             //println!("Saving");
             
             let mut save_data = mmu.sram.to_vec();
-            if (mmu.has_mbc3_rtc()) {
+            if mmu.has_mbc3_rtc() {
                 if let Some(rtc_snapshot) = mmu.rtc_snapshot() {
                     let mut buf = Vec::with_capacity(13); // 5 bytes regs + 8 bytes timestamp
                     buf.extend_from_slice(&rtc_snapshot.regs);

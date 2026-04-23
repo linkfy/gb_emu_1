@@ -329,7 +329,7 @@ impl PPU {
         let obj_height = if (mmu.lcdc & 0b0000_0100) == 0 {8} else {16};  // bit 2 = obj size
 
         // Hwardware limit 10 sprites per line
-        let mut sprites_on_line = 0;
+        //let mut sprites_on_line = 0;
 
         let mut line_sprites: Vec<(i16, u16)> = Vec::new(); // (x, oam_index)
         
@@ -435,7 +435,7 @@ impl PPU {
         }
 
     }
-
+    #[allow(unused)]
     fn dump_buffer(&self) {
         println!("------FRAMEBFFER-----");
         for y in 0..144usize {

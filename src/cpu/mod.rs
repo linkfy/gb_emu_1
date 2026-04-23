@@ -1,19 +1,13 @@
-use crate::instructions as op;
-use crate::instructions::Instruction;
+//use crate::instructions::Instruction;
+mod instructions;
 use crate::memory::MMU;
-use crate::rom::ROM;
-use crate::instructions::OPCODES;
-use crate::instructions::OPCODES_CB;
-
-
-use op::Reg8;
-use op::Reg8::*;
-use op::Reg16;
-use op::Reg16::*;
-use op::Operand;
-use op::Operand::*;
-use op::JumpType;
-use op::JumpType::*;
+use self::instructions as op;
+use op::{OPCODES, OPCODES_CB};
+use op::{Reg8, Reg16, Operand, JumpType};
+use Reg8::*;
+use Reg16::*;
+use Operand::*;
+use JumpType::*;
 
 
 pub struct CPU {
@@ -34,19 +28,23 @@ pub struct CPU {
 macro_rules! make_reg_accessors {
     ($get_high:ident, $set_high:ident, $get_low:ident, $set_low:ident, $pair:ident) => {
         impl CPU {
+            #[allow(dead_code)]
             pub fn $get_high(&self) -> u8 {
                 return (self.$pair >> 8) as u8
             }
 
+            #[allow(dead_code)]
             pub fn $set_high(&mut self, value: u8) {
                 //           Clean hi keep lo|  add value to hi
                 self.$pair = (self.$pair & 0x00FF) | ((value as u16) << 8);
             }
 
+            #[allow(dead_code)]
             pub fn $get_low(&self) -> u8 {
                 (self.$pair & 0x00FF) as u8
             }
 
+            #[allow(dead_code)]
             pub fn $set_low(&mut self, value: u8) {
                 self.$pair = (self.$pair & 0xFF00)  | ((value as u16) & 0x00FF);
             }
@@ -54,7 +52,6 @@ macro_rules! make_reg_accessors {
         }
     }
 }
-
 make_reg_accessors!(get_a, set_a, get_f, set_f, af);
 make_reg_accessors!(get_b, set_b, get_c, set_c, bc);
 make_reg_accessors!(get_d, set_d, get_e, set_e, de);
@@ -257,7 +254,7 @@ impl<'a> CPU {
             return 1;
         }
         // decode instruction
-        if(debug) {
+        if debug {
 
             self.show_registers(mmu);
         }
@@ -265,7 +262,7 @@ impl<'a> CPU {
         let opcode = self.fetch_byte(mmu);
 
         // Handle operation
-        let mut cycles = 0; 
+        let cycles; 
         if opcode != 0xCB {
             if debug {
                 println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
@@ -300,7 +297,8 @@ impl<'a> CPU {
             self.show_registers(mmu);
             println!("PC: 0x{:04X} ", self.pc-1);
             println!("[!] Unimplemented opcode 0x{:02X}", opcode);
-            while(true) {}
+            #[allow(while_true)]
+            while true {}
         }
         if debug {
             println!(
@@ -357,16 +355,16 @@ ima = {:04X}\t rom = {:04X}
         (hi << 8) | lo
     }
 
-    pub fn push_byte_stack(&mut self, mmu:&mut MMU<'a>, value: u8) {
-        self.sp = self.sp.wrapping_sub(1);
-        self.set_addr(mmu, self.sp, value as u8);
-    }
-
-    pub fn pop_byte_stack(&mut self, mmu:&mut MMU<'a>) -> u8 {
-        let value = self.get_addr(mmu, self.sp);
-        self.sp = self.sp.wrapping_add(1);
-        value
-    }
+    // pub fn push_byte_stack(&mut self, mmu:&mut MMU<'a>, value: u8) {
+    //     self.sp = self.sp.wrapping_sub(1);
+    //     self.set_addr(mmu, self.sp, value as u8);
+    // }
+    //
+    // pub fn pop_byte_stack(&mut self, mmu:&mut MMU<'a>) -> u8 {
+    //     let value = self.get_addr(mmu, self.sp);
+    //     self.sp = self.sp.wrapping_add(1);
+    //     value
+    // }
 
     pub fn set_r8(&mut self, r: Reg8, value: u8) {
        match r { 
@@ -377,7 +375,7 @@ ima = {:04X}\t rom = {:04X}
            E => self.set_e(value), 
            H => self.set_h(value), 
            L => self.set_l(value),  
-           _=> { panic!("get_r18 failed for {:?}", r); }
+           //_=> { panic!("get_r18 failed for {:?}", r); }
        } 
     }   
     
@@ -401,7 +399,7 @@ ima = {:04X}\t rom = {:04X}
            E => self.get_e(), 
            H => self.get_h(), 
            L => self.get_l(),  
-           _=> { panic!("get_r18 failed for {:?}", r); }
+           //_=> { panic!("get_r18 failed for {:?}", r); }
        } 
     }
 
@@ -2010,7 +2008,7 @@ ima = {:04X}\t rom = {:04X}
             0xFF => { 
                 op::set(self, mmu, 7, R8(A)); 
             },
-           _ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
+           //_ => {panic!("Unimplemented opcode_cb 0x{:02X}", opcode);} 
             
         }
 

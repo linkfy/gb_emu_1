@@ -1,11 +1,14 @@
-use crate::cpu::CPU;
+use super::CPU;
 use crate::memory::MMU;
 
 #[derive(Copy, Clone, Debug)]
 pub enum Reg8 {A, B, C, D, E, H, L }
 #[derive(Copy, Clone, Debug)]
+#[allow(non_camel_case_types, dead_code)]
 pub enum Reg16 { AF, BC, DE, HL, SP, SP_PLUS_S8, HL_ADD, HL_SUB}
+
 #[derive(Copy, Clone, Debug)]
+#[allow(non_camel_case_types)]
 pub enum Operand {
     R8(Reg8),
     R16(Reg16),
@@ -17,6 +20,7 @@ pub enum Operand {
     Ref16(Reg16), 
 }
 #[derive(Copy, Clone, Debug)]
+#[allow(non_camel_case_types)]
 pub enum JumpType {
     JR_S8, JR_Z_S8, JR_C_S8, JR_NZ_S8, JR_NC_S8,
 
@@ -34,7 +38,7 @@ use JumpType::*;
 
 
 
-pub struct Instruction {
+pub(super) struct Instruction {
     pub name: &'static str,
     pub bytes: u16,
     pub cycles: u16,
@@ -42,7 +46,7 @@ pub struct Instruction {
 
 
 
-pub const OPCODES: [Instruction; 256] = [
+pub(super) const OPCODES: [Instruction; 256] = [
     Instruction {name: "NOP", bytes: 1, cycles: 1},       // 0x0
     Instruction {name: "LD BC, d16", bytes: 3, cycles: 3}, // 0x01
     Instruction {name: "LD (BC), A", bytes: 1, cycles: 2}, // 0x02
@@ -301,7 +305,7 @@ pub const OPCODES: [Instruction; 256] = [
     Instruction {name: "RST 7", bytes: 1, cycles: 4}, // 0xFF
 ];
 
-pub const OPCODES_CB: [Instruction; 256] = [
+pub(super) const OPCODES_CB: [Instruction; 256] = [
     Instruction {name: "RLC B", bytes: 2, cycles: 2}, // 0x00
     Instruction {name: "RLC C", bytes: 2, cycles: 2}, // 0x01
     Instruction {name: "RLC D", bytes: 2, cycles: 2}, // 0x02
@@ -560,9 +564,9 @@ pub const OPCODES_CB: [Instruction; 256] = [
     Instruction {name: "SET 7, A", bytes: 2, cycles: 2}, // 0xFF
 ];
 
-pub fn nop(cpu: &mut CPU) {}
+pub(super) fn nop(_cpu: &mut CPU) {}
 
-pub fn ld(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+pub(super) fn ld(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
     match(dst, src) {
         (R8(r), D8) => {
             let v = cpu.fetch_byte(mmu);
@@ -688,13 +692,13 @@ pub fn ld(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
 }
 
 
-pub fn stop(cpu: &mut CPU, mmu: &mut MMU) {
+pub(super) fn stop(cpu: &mut CPU, mmu: &mut MMU) {
     // Takes 2 bytes: read one more byte 
     cpu.fetch_byte(mmu); // Just consume it
     cpu.stopped = false; // TODO: Activate stop, cpu.request_reset()
 }
 
-pub fn jmp(cpu: &mut CPU, mmu: &mut MMU, jmp_t: JumpType) {
+pub(super) fn jmp(cpu: &mut CPU, mmu: &mut MMU, jmp_t: JumpType) {
     match jmp_t {
 
         JP_HL | JP_A16 | JP_Z_A16 | JP_NZ_A16 | JP_C_A16 | JP_NC_A16 => {
@@ -804,11 +808,11 @@ pub fn jmp(cpu: &mut CPU, mmu: &mut MMU, jmp_t: JumpType) {
                 _=> {panic!("CALL TYPE {:?} not implemented", jmp_t)}
             }
         },
-        _=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
+        //_=> {panic!("JUMP TYPE {:?} not implemented", jmp_t)}
     }
 }
-
-pub fn daa(cpu: &mut CPU, mmu: &mut MMU) {
+#[allow(unused)]
+pub(super) fn daa(cpu: &mut CPU, mmu: &mut MMU) {
     let mut a = cpu.get_a();
     let mut adjust: u8 = 0;
     let mut new_carry = false;
@@ -843,7 +847,7 @@ pub fn daa(cpu: &mut CPU, mmu: &mut MMU) {
 }
 
 
-pub fn inc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+pub(super) fn inc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
         match dst  {
             R8(r) => { // INC R8 
                 let old = cpu.get_r8(r);
@@ -874,7 +878,7 @@ pub fn inc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
         }
  }
 
-pub fn dec(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+pub(super) fn dec(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
         match dst  {
             R8(r) => { // DEC R8 
                 let old = cpu.get_r8(r);
@@ -907,7 +911,7 @@ pub fn dec(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
         }
  }
 
-pub fn add(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+pub(super) fn add(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
      match (dst, src){
         (R16(dst), R16(src)) => { // ADD HL, BC -> (destination, source)
             let d = cpu.get_r16(dst);
@@ -982,7 +986,7 @@ pub fn add(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
      }
  }
 
-pub fn adc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+pub(super) fn adc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
      match (dst, src) {
         (R8(dst), R8(src)) => {
             let d = cpu.get_r8(dst);
@@ -1037,7 +1041,7 @@ pub fn adc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
      }
  }
 
-pub fn sub(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn sub(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let a = cpu.get_r8(A);               
@@ -1084,7 +1088,7 @@ pub fn sub(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn sbc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
+pub(super) fn sbc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
     match (dst, src) {
 
         (R8(dst), R8(src)) => { // SBC A, B
@@ -1145,7 +1149,7 @@ pub fn sbc(cpu: &mut CPU, mmu: &mut MMU, dst: Operand, src: Operand) {
     }
 }
 
-pub fn and(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn and(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let a = cpu.get_r8(A);               
@@ -1192,7 +1196,7 @@ pub fn and(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
 }
 
 
-pub fn xor(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn xor(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let a = cpu.get_r8(A);               
@@ -1238,7 +1242,7 @@ pub fn xor(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn or(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn or(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let a = cpu.get_r8(A);               
@@ -1284,7 +1288,7 @@ pub fn or(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 } 
 
-pub fn cp(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn cp(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let a = cpu.get_r8(A);               
@@ -1327,7 +1331,7 @@ pub fn cp(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn pop(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
+pub(super) fn pop(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
     match dst {
         R16(dst) => {
             let mut value = cpu.pop_word_stack(mmu);
@@ -1341,7 +1345,7 @@ pub fn pop(cpu: &mut CPU, mmu: &mut MMU, dst: Operand) {
     }
 }
 
-pub fn push(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn push(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R16(src) => {
             let mut value = cpu.get_r16(src);
@@ -1355,7 +1359,7 @@ pub fn push(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 } 
 
-pub fn rst(cpu: &mut CPU, mmu: &mut MMU, value: u8) {
+pub(super) fn rst(cpu: &mut CPU, mmu: &mut MMU, value: u8) {
     cpu.push_word_stack(mmu, cpu.pc);
     match value {
         0 => cpu.pc = 0x0000,
@@ -1370,7 +1374,7 @@ pub fn rst(cpu: &mut CPU, mmu: &mut MMU, value: u8) {
     }
 }
 
-pub fn rlc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn rlc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let value = cpu.get_r8(src);
@@ -1401,7 +1405,7 @@ pub fn rlc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
 }
 
 
-pub fn rrc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn rrc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let value = cpu.get_r8(src);
@@ -1432,7 +1436,7 @@ pub fn rrc(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
 }
 
 
-pub fn rl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn rl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let old = cpu.get_r8(src);
@@ -1466,7 +1470,7 @@ pub fn rl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn rr(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn rr(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let old = cpu.get_r8(src);
@@ -1502,7 +1506,7 @@ pub fn rr(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
 
 
 
-pub fn sla(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn sla(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let old = cpu.get_r8(src);
@@ -1534,7 +1538,7 @@ pub fn sla(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn sra(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn sra(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let old = cpu.get_r8(src);
@@ -1568,7 +1572,7 @@ pub fn sra(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn swap(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn swap(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let value = cpu.get_r8(src);
@@ -1598,7 +1602,7 @@ pub fn swap(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn srl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
+pub(super) fn srl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     match src {
         R8(src) => {
             let old = cpu.get_r8(src);
@@ -1630,7 +1634,7 @@ pub fn srl(cpu: &mut CPU, mmu: &mut MMU, src: Operand) {
     }
 }
 
-pub fn bit(cpu: &mut CPU, mmu: &mut MMU, bt: u8, reg: Operand) {
+pub(super) fn bit(cpu: &mut CPU, mmu: &mut MMU, bt: u8, reg: Operand) {
         match reg {
             R8(reg) => {
                 let value = cpu.get_r8(reg);
@@ -1652,7 +1656,7 @@ pub fn bit(cpu: &mut CPU, mmu: &mut MMU, bt: u8, reg: Operand) {
         }
 }
 
-pub fn res(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
+pub(super) fn res(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
         match reg {
             R8(reg) => {
                 let r = cpu.get_r8(reg);
@@ -1669,7 +1673,7 @@ pub fn res(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
         }
 } 
 
-pub fn set(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
+pub(super) fn set(cpu: &mut CPU, mmu: &mut MMU, n: u8, reg: Operand) {
         match reg {
             R8(reg) => {
                 let r = cpu.get_r8(reg);
