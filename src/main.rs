@@ -120,8 +120,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
         joypad.set(Button::Select, window.is_key_down(Key::RightShift));
 
         
-        let mut frame_cycles: u32 = 0;
-        while frame_cycles < 70_224 {
+        let _ = ppu.take_frame_ready();
+        loop {
             let old_low = mmu.joypad & 0x0F;
             let jp = mmu.joypad_read(&joypad);
             let new_low = jp & 0x0F;
@@ -133,7 +133,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
             let cycles = cpu.step(&mut mmu, false);
             ppu.step(&mut mmu, cycles);
             apu.step(&mut mmu, cycles);
-            frame_cycles += cycles as u32 * 4;    
+            if ppu.take_frame_ready() {
+                break
+            }
         }
         blit_ppu_to_screen(&ppu, &mut screen_buffer, WIDTH, HEIGHT);
         window

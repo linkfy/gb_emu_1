@@ -6,6 +6,7 @@ pub struct PPU {
     pub framebuffer: [[u8; 160]; 144], // Index color 0..3
     bgwin_color_id_line: [u8; 160], // 0 .. 3 priority OBJ/BG
     win_line_counter: u8,
+    frame_ready: bool,
 }
 
 impl PPU {
@@ -16,9 +17,15 @@ impl PPU {
             framebuffer: [[0; 160]; 144],
             bgwin_color_id_line: [0; 160],
             win_line_counter: 0,
+            frame_ready: false,
         }
     }
 
+    pub fn take_frame_ready(&mut self) -> bool {
+        let ready = self.frame_ready;
+        self.frame_ready = false;
+        ready
+    }
     // Recalculate STAT register from actual mode and LY/LYC
     // Return (old_coincidence, new_coincidence)
     fn write_stat_from_mode_and_ly(&self, mmu: &mut MMU) -> (bool, bool) {
@@ -100,6 +107,7 @@ impl PPU {
             let if_reg = mmu.fetch_byte(0xFF0F); // Interrupt Flag
             //mmu.set_byte(0xFF0F, if_reg | 0b0000_0001); // Set bit 1: VBlank Flag
             mmu.iflag =if_reg | 0b0000_0001;
+            self.frame_ready = true;
         }
         let stat = mmu.stat;
         
