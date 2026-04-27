@@ -199,7 +199,7 @@ impl<'a> CPU {
         (hi << 8) | lo
     }
 
-    pub fn serve_interrupts_if_any(&mut self, mmu: &mut MMU<'a>) {
+    pub fn serve_interrupts_if_any(&mut self, mmu: &mut MMU<'a>) -> u16{
         if self.ime {
             let ie = self.get_addr(mmu, 0xFFFF); // Interrupt enabled indicator
             let mut interrupt_flag = self.get_addr(mmu, 0xFF0F); // Interrupt Status
@@ -227,11 +227,15 @@ impl<'a> CPU {
                 // Save on stack pc, and jump to vector
                 self.push_word_stack(mmu, self.pc);
                 self.pc = addr;
+                return 5// 5 cycles to be consumed
             }
         }
+        return 0 // No interrupt? No cycles
     }
 
     pub fn step(&mut self, mmu: &mut MMU<'a>, debug: bool) -> u16 {
+
+        let mut cycles = 0; 
         if self.ei_pending {
             self.ime = true;
             self.ei_pending = false;
@@ -243,7 +247,12 @@ impl<'a> CPU {
             // Interrupt pending? Get out of halt
             if (ie & interrupt_flag & 0x1F) != 0 {
                 self.halted = false;
-                self.serve_interrupts_if_any(mmu);
+                let interrupt_cycles = self.serve_interrupts_if_any(mmu);
+                if interrupt_cycles != 0 {
+                    self.update_timer(mmu, interrupt_cycles as i16);
+                    return interrupt_cycles;
+                }
+                
             } else {
                 self.update_timer(mmu, 1);
                 if debug {println!("halted step!");} 
@@ -262,22 +271,25 @@ impl<'a> CPU {
         let opcode = self.fetch_byte(mmu);
 
         // Handle operation
-        let cycles; 
         if opcode != 0xCB {
             if debug {
                 println!("OPCODE: PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            cycles = self.handle_opcode(mmu, opcode, false, debug);
+            cycles += self.handle_opcode(mmu, opcode, false, debug);
         } else {
             if debug {
                 println!("OPCODE_CB PC={:04X}, opcode={:04X}", pc_before_fetch, opcode);
             }
-            cycles = self.handle_opcode(mmu, opcode, true, debug);
+            cycles += self.handle_opcode(mmu, opcode, true, debug);
 
         }
         self.update_timer(mmu, cycles as i16);
 
-        self.serve_interrupts_if_any(mmu);
+        let interrupt_cycles = self.serve_interrupts_if_any(mmu);
+        if interrupt_cycles != 0 {
+            self.update_timer(mmu, interrupt_cycles as i16);
+            cycles += interrupt_cycles;
+        }
         
 
         if debug {
@@ -290,29 +302,28 @@ impl<'a> CPU {
 
     pub fn handle_opcode(&mut self, mmu: &mut MMU<'a>, opcode: u8, is_cb: bool, debug: bool) -> u16 { // Returns cycles
         
-        let table = if is_cb {&OPCODES_CB} else {&OPCODES};
-        let instr = &table[opcode as usize];
+        if is_cb {
+            let cb_opcode = self.fetch_byte(mmu);
+            let instr = &OPCODES_CB[cb_opcode as usize];
 
-        if instr.name == "UNDEFINED" && !is_cb{
-            self.show_registers(mmu);
-            println!("PC: 0x{:04X} ", self.pc-1);
-            println!("[!] Unimplemented opcode 0x{:02X}", opcode);
-            #[allow(while_true)]
-            while true {}
+            if debug {
+                println!(
+                    "Executing CB {} (0x{:02X}) | bytes={} | cycles={}",
+                    instr.name, cb_opcode, instr.bytes, instr.cycles
+                );
+            }   
+            self.execute_opcode_cb(mmu, cb_opcode);
+            return instr.cycles;
         }
+        let instr = &OPCODES[opcode as usize];
         if debug {
             println!(
-            "Executing {} (0x{:02X}) | bytes={} | cycles={}",
-            instr.name, opcode, instr.bytes, instr.cycles
+                "Executing {} (0x{:02X}) | bytes={} | cycles={}",
+                instr.name, opcode, instr.bytes, instr.cycles
             );
         }
-
-        
         self.execute_opcode(mmu, opcode);
-            
-        return instr.cycles
-
-        
+        instr.cycles
         
 
     }
@@ -1091,7 +1102,7 @@ ima = {:04X}\t rom = {:04X}
                 op::jmp(self, mmu, JP_Z_A16);
             },
             0xCB => {
-                self.execute_opcode_cb(mmu);
+                unreachable!("0xCB should be managed with is_cb=true");
             },
             0xCC => { // CALL Z, a16
                 op::jmp(self, mmu, CALL_Z_A16);
@@ -1225,12 +1236,7 @@ ima = {:04X}\t rom = {:04X}
         
     }
 
-    fn execute_opcode_cb(&mut self, mmu: &mut MMU<'a>) {
-        let opcode = self.fetch_byte(mmu);
-        let table = &OPCODES_CB;
-        let instr = &table[opcode as usize];
-
-        self.update_timer(mmu, instr.cycles as i16 - 2); // Delete the 2 Steps took again by 0xCB
+    fn execute_opcode_cb(&mut self, mmu: &mut MMU<'a>, opcode: u8) {
         match opcode {
             0x00 => { // RLC B 
                 op::rlc(self, mmu, R8(B));

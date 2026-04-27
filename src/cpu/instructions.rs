@@ -722,7 +722,7 @@ pub(super) fn jmp(cpu: &mut CPU, mmu: &mut MMU, jmp_t: JumpType) {
             match jmp_t { // JR Case
                 JR_S8 => cpu.pc = cpu.pc.wrapping_add_signed(offset as i16),
                 JR_Z_S8 => if cpu.get_flag_z() == true { cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
-                JR_NZ_S8 => if !cpu.get_flag_z() { cpu.pc = ((cpu.pc as i16) + (offset as i16)) as u16; },
+                JR_NZ_S8 => if !cpu.get_flag_z() { cpu.pc = ((cpu.pc as i16) + (offset as i16)) as u16;},
                 JR_C_S8 => if cpu.get_flag_c() == true {  cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
                 JR_NC_S8 =>  if cpu.get_flag_c() == false { cpu.pc = cpu.pc.wrapping_add_signed(offset as i16); },
                 _=> {panic!("JR ERROR TYPE")},

@@ -102,6 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     .unwrap_or_else(|e| {
         panic!("{}", e);
     });
+    //window.set_target_fps(60);
     
     let mut screen_buffer: Vec<u32> = vec![0; WIDTH * HEIGHT];
     let mut tiles_buffer: Vec<u32> = vec![0; TILE_WIN_WIDTH * TILE_WIN_HEIGHT];    
