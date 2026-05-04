@@ -1,6 +1,6 @@
 use core::panic;
-use crate::{input::JoypadState, rom::ROM};
-use std::{time::{Duration, SystemTime, UNIX_EPOCH}};
+use crate::{input::JoypadState, rom::{ROM}};
+use std::{os::macos::raw::stat, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Mbc1State {
@@ -9,6 +9,12 @@ pub struct Mbc1State {
     bank_high2: u8,
     mode: u8, // 0 = ROM banking, 1 = RAM banking
 }
+#[derive(Clone, Copy, Debug)]
+pub struct Mbc2State {
+    ram_enable: bool,
+    rom_bank: u8,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Mbc3State {
 
@@ -20,7 +26,6 @@ pub struct Mbc3State {
     rtc_regs: [u8; 5], //08-0C => secs, mins, hours, day_low, day_high + flags
     rtc_latched: [u8; 5], // Snapshot of regs when latch
     last_host_unix: u64, // Timestamp to update time  
-
 }
 
 pub struct RtcSnapshot {
@@ -36,6 +41,15 @@ impl Default for Mbc1State {
             rom_bank_low5: 1,
             bank_high2: 0,
             mode: 0,
+        }
+    }
+}
+
+impl Default for Mbc2State {
+    fn default() -> Self {
+        Self {
+            ram_enable: false,
+            rom_bank: 1,
         }
     }
 }
@@ -128,8 +142,9 @@ fn advance_rtc(state: &mut Mbc3State) {
 pub enum Mbc {
     None,
     Mbc1(Mbc1State),
-    Mbc3(Mbc3State)
-    // Later: mbc2, mbc3..
+    Mbc2(Mbc2State),
+    Mbc3(Mbc3State),
+    // Later: mbc5,6...
 }
 
 pub struct MMU<'a> {
@@ -202,6 +217,7 @@ impl<'a> MMU<'a> {
             0x0 => Mbc::None,
             // TODO: Set different Mbc based on number
             0x1 | 0x2 | 0x3 => Mbc::Mbc1(Mbc1State::default()),
+            0x5 | 0x6 => Mbc::Mbc2(Mbc2State::default()),
             0xF | 0x10 | 0x11 | 0x12 | 0x13 => Mbc::Mbc3(Mbc3State::default()),
             _ => {
                 panic!("Cartdridge type not supported yet: {:#04X}", cart_type);
@@ -292,6 +308,7 @@ impl<'a> MMU<'a> {
                     Mbc::None => {
                         self.rom.data[addr as usize] // By default get rom data at the moment // TODO 
                     },
+
                     Mbc::Mbc1(state) => {
                         //self.mbc_read(value);
                         //panic!("Not implemented ROM READ BANK MBC1");
@@ -308,6 +325,14 @@ impl<'a> MMU<'a> {
                             let rom_index = (bank as usize * 0x4000) as usize + (addr as usize- 0x4000);
                             self.rom.data[rom_index]
                         }
+
+                    },
+                    Mbc::Mbc2(state) => {
+                        let mut bank = state.rom_bank;
+                        if bank == 0 { bank = 1};
+                        let total_banks = self.rom_total_banks();
+                        let rom_index = ((bank as u16 % total_banks)as usize * 0x4000) as usize + (addr as usize- 0x4000); 
+                        self.rom.data[rom_index]
 
                     },
                     Mbc::Mbc3(state) => {
@@ -340,6 +365,14 @@ impl<'a> MMU<'a> {
                             self.sram[sram_index]
                         
                         }
+                    },
+                    Mbc::Mbc2(state) => {
+                        if state.ram_enable == false {
+                            return 0xFF
+                        }
+                        let read_addr = addr & 0x01FF; // Only 9 bits are used to read addresss
+                        let addr_in_window: usize = read_addr as usize;
+                        0xF0 | (self.sram[addr_in_window] & 0x0F)
                     },
                     Mbc::Mbc3(state) => {
                         if state.ram_enable == false {
@@ -461,6 +494,35 @@ impl<'a> MMU<'a> {
                     },
                 }
 
+            },
+            Mbc::Mbc2(ref mut state) => {
+                match addr {
+                    0x0000 ..= 0x3FFF => {
+                        if ((addr >> 8) & 0x1) == 1 { // ROM control (Disable RAM)
+                            let mut rom_bank = value & 0xF;
+                            if rom_bank == 0 { rom_bank = 1};
+                            state.rom_bank = rom_bank;
+                        } else { // RAM control
+                            if (value & 0xF) == 0xA { // is $A written in lower 4 bits? then enable 
+                                state.ram_enable = true;
+                            } else {
+                                state.ram_enable = false;
+                            }
+                            
+                        }
+                    },
+                    0xA000..=0xBFFF => {
+                        if !state.ram_enable { return;}
+
+                        let write_addr = addr & 0x01FF;
+                        self.sram[write_addr as usize] = value & 0x0F;
+                        self.is_sram_modified = true;
+
+                    }
+                    _ => {
+                       panic!("MBC_WRITE: Mbc2 unmapped write area");
+                    },   
+                }
             },
             Mbc::Mbc3(ref mut state) => {
                 match addr {
