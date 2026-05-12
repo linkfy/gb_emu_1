@@ -17,8 +17,10 @@ mbc1-zd.gb
 mbc1-sp.gb
 mbc1-pkg.gb
 mbc1-pkr.gb
+mbc2-krb.gb
 mbc3-pkr.gb
 mbc3-pkgl.gb
-mbc2-krb.gb
+mbc5-rm.gbc
+mbc5-pkp.gbc
 *.sav
 *.rtc

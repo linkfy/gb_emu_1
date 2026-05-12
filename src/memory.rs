@@ -1,6 +1,6 @@
 use core::panic;
 use crate::{input::JoypadState, rom::{ROM}};
-use std::{os::macos::raw::stat, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{time::{Duration, SystemTime, UNIX_EPOCH}};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Mbc1State {
@@ -26,6 +26,16 @@ pub struct Mbc3State {
     rtc_regs: [u8; 5], //08-0C => secs, mins, hours, day_low, day_high + flags
     rtc_latched: [u8; 5], // Snapshot of regs when latch
     last_host_unix: u64, // Timestamp to update time  
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Mbc5State {
+    ram_enable: bool,
+    rom_bank_low: u8, // 8 low bits
+    rom_bank_high: u8, // 9th bit -> total: 512 Banks
+    ram_bank: u8,
+    has_rumble: bool,
+
 }
 
 pub struct RtcSnapshot {
@@ -64,6 +74,18 @@ impl Default for Mbc3State {
             rtc_regs: [0; 5],
             rtc_latched: [0; 5],
             last_host_unix: an_hour_ago_unix_secs(),
+        }
+    }
+}
+
+impl Default for Mbc5State {
+    fn default() -> Self {
+        Self {
+            ram_enable: false,
+            rom_bank_low: 0,
+            rom_bank_high: 0,
+            ram_bank: 0,
+            has_rumble: false,
         }
     }
 }
@@ -144,6 +166,7 @@ pub enum Mbc {
     Mbc1(Mbc1State),
     Mbc2(Mbc2State),
     Mbc3(Mbc3State),
+    Mbc5(Mbc5State),
     // Later: mbc5,6...
 }
 
@@ -219,12 +242,19 @@ impl<'a> MMU<'a> {
             0x1 | 0x2 | 0x3 => Mbc::Mbc1(Mbc1State::default()),
             0x5 | 0x6 => Mbc::Mbc2(Mbc2State::default()),
             0xF | 0x10 | 0x11 | 0x12 | 0x13 => Mbc::Mbc3(Mbc3State::default()),
+            0x19 | 0x1A | 0x1B => Mbc::Mbc5(Mbc5State::default()),
+            0x1C | 0x1D | 0x1E => {
+                let mut state = Mbc5State::default();
+                state.has_rumble = true;
+                Mbc::Mbc5(state)
+            },
             _ => {
                 panic!("Cartdridge type not supported yet: {:#04X}", cart_type);
             }
         };
         // NR52 is in 0xFF26 -> index 0x26 - 0x10 = 0x16
         mmu.audio_regs[(0x26 - 0x10) as usize] = 0xF1;
+
         mmu
     }
 
@@ -297,6 +327,17 @@ impl<'a> MMU<'a> {
         }
     }
 
+    fn ram_total_size(&self) -> usize {
+        match self.rom.data[0x0149] {
+            0x00 => 0,
+            0x01 => 0x0800, // 2KiB
+            0x02 => 0x2000, // 8Kib
+            0x03 => 0x8000, // 32Kib
+            0x04 => 0x20000, // 128Kib
+            0x05 => 0x10000, // 256Kib
+            _ => 0,
+        }
+    }
 
     pub fn fetch_byte(&mut self, addr: u16) -> u8 {
         match addr {
@@ -338,6 +379,12 @@ impl<'a> MMU<'a> {
                     Mbc::Mbc3(state) => {
                         let mut bank = state.rom_bank;
                         if bank == 0 { bank = 1};
+                        let total_banks = self.rom_total_banks();
+                        let rom_index = ((bank as u16 % total_banks)as usize * 0x4000) as usize + (addr as usize- 0x4000); 
+                        self.rom.data[rom_index]
+                    },
+                    Mbc::Mbc5(state) => {
+                        let bank = state.rom_bank_low as u16 | (((state.rom_bank_high & 0x01) as u16) << 8);
                         let total_banks = self.rom_total_banks();
                         let rom_index = ((bank as u16 % total_banks)as usize * 0x4000) as usize + (addr as usize- 0x4000); 
                         self.rom.data[rom_index]
@@ -409,6 +456,23 @@ impl<'a> MMU<'a> {
                             },
                             _=> unreachable!("MBC3 Should not have ram_or_rtc_sel register out of supported index")
                         }
+                    },
+                    Mbc::Mbc5(state) => {
+                        if state.ram_enable == false {
+                            return 0xFF
+                        }
+                        
+                        let addr_in_window: usize = (addr - 0xA000) as usize;
+                        let ram_bank: usize = (state.ram_bank & 0x0F) as usize;
+                        let ram_size = self.ram_total_size();
+                        if ram_size == 0 {
+                            return 0xFF;
+                        }
+                        let raw_index = ram_bank * 0x2000 + addr_in_window;
+                        let sram_index = raw_index % ram_size;
+                        
+                        self.sram[sram_index]
+                        
                     },
                 }
             }
@@ -589,6 +653,51 @@ impl<'a> MMU<'a> {
                            panic!("MBC_WRITE: Mbc3 unmapped write area");
                     }, 
                 }
+            },
+            Mbc::Mbc5(ref mut state) => {
+                    match addr {
+                    0x0000..=0x1FFF => { // MBC5 RAM Enable
+                            state.ram_enable = (value & 0x0F) == 0x0A;
+                    },
+                    0x2000..=0x2FFF => { // Bank low
+                        state.rom_bank_low = value;
+                    },
+                    0x3000..=0x3FFF => { // Bank high 9th bit
+                        state.rom_bank_high = value & 0x01;
+                    },
+                    0x4000..=0x5FFF => { // 4 Bit register ram bank 
+                        if state.has_rumble {
+                            state.ram_bank = value & 0b0000_0111;
+                        } else {
+                            state.ram_bank = value & 0b0000_1111;
+                        }
+                        
+                    },
+                    0x6000..=0x7FFF => { // ??
+                        // Unused for MBC5
+                    },
+                    0xA000 ..= 0xBFFF => {
+                        if !state.ram_enable {return;}
+                        let ram_exists = self.rom.data[0x0149] != 0;
+                        if ram_exists && state.ram_enable { 
+                            let addr_in_window = (addr - 0xA000) as usize;
+                            let ram_bank = (state.ram_bank & 0x0F) as usize;
+                            
+                            let ram_size = self.ram_total_size();
+                            if ram_size == 0 {
+                                return;
+                            }
+                            let raw_index = ram_bank * 0x2000 + addr_in_window;
+                            let sram_index = raw_index % ram_size;
+                            self.sram[sram_index] = value;
+                            self.is_sram_modified = true;
+                        }
+                    },
+                    _ => {
+                       panic!("MBC_WRITE: Mbc5 unmapped write area");
+                    },
+                }
+
             },
             // _=> {
             //     let cart_type = self.rom.data[0x0147];
