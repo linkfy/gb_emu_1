@@ -258,6 +258,18 @@ impl<'a> MMU<'a> {
         mmu
     }
 
+    fn ram_bank_count(&self) -> usize {
+        match self.rom.data[0x0149] {
+            0x00 => 0, // No Ram
+            0x01 => 1, // 2 KiB (We use same as 8KiB but less space filled)
+            0x02 => 1, // 8 KiB
+            0x03 => 4, // 32 KiB
+            0x04 => 16, // 128 KiB
+            0x05 => 8, // 64 KiB
+            _ => 0,
+        }
+    }
+
     pub fn has_mbc3_rtc(&self) -> bool {
         matches!(self.mbc, Mbc::Mbc3(_))
     }
@@ -327,18 +339,6 @@ impl<'a> MMU<'a> {
         }
     }
 
-    fn ram_total_size(&self) -> usize {
-        match self.rom.data[0x0149] {
-            0x00 => 0,
-            0x01 => 0x0800, // 2KiB
-            0x02 => 0x2000, // 8Kib
-            0x03 => 0x8000, // 32Kib
-            0x04 => 0x20000, // 128Kib
-            0x05 => 0x10000, // 256Kib
-            _ => 0,
-        }
-    }
-
     pub fn fetch_byte(&mut self, addr: u16) -> u8 {
         match addr {
              0x0000 ..= 0x3FFF => { // ROM BANK 0
@@ -394,6 +394,7 @@ impl<'a> MMU<'a> {
             0x8000 ..=0x9FFF =>  self.vram[addr as usize - 0x8000], // Video Ram 8kb
             0xA000 ..=0xBFFF => { // Switchable RAM Bank
                 //panic!("FETCH_BYTE: Not implemented switchable ram bank");
+                let bank_count = self.ram_bank_count();
                 match &mut self.mbc {
                     Mbc::None => {
                         return self.rom.data[addr as usize] // By default get rom data at the moment 
@@ -402,16 +403,19 @@ impl<'a> MMU<'a> {
                         if state.ram_enable == false {
                             return 0xFF
                         }
-                        if state.mode == 0 { // Ram bank fixed to 0
-                            let addr_in_window: usize = (addr - 0xA000) as usize;
-                            self.sram[addr_in_window]
-                        } else { // Select ram bank
-                            let addr_in_window: usize = (addr - 0xA000) as usize;
-                            let ram_bank: usize = (state.bank_high2 & 0b11) as usize; // (0..3)
-                            let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
-                            self.sram[sram_index]
-                        
+                        if bank_count == 0 {
+                            return 0xFF;
                         }
+
+                        let addr_in_window: usize = (addr - 0xA000) as usize;
+                        let selected_bank = if state.mode == 0 { // Ram bank fixed to 0
+                            0
+                        } else { // Select ram bank
+                            (state.bank_high2 & 0b11) as usize
+                        };
+                        let ram_bank = selected_bank % bank_count;
+                        let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
+                        self.sram[sram_index]
                     },
                     Mbc::Mbc2(state) => {
                         if state.ram_enable == false {
@@ -427,8 +431,12 @@ impl<'a> MMU<'a> {
                         }
                         match state.ram_or_rtc_sel {
                             0x0..=0x7  => { // Select RAM Bank
+                                if bank_count == 0 {
+                                    return 0xFF;
+                                }
                                 let addr_in_window: usize = (addr - 0xA000) as usize;
-                                let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let selected_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let ram_bank = selected_bank % bank_count;
                                 let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
                                 self.sram[sram_index] 
                             },
@@ -461,15 +469,15 @@ impl<'a> MMU<'a> {
                         if state.ram_enable == false {
                             return 0xFF
                         }
-                        
-                        let addr_in_window: usize = (addr - 0xA000) as usize;
-                        let ram_bank: usize = (state.ram_bank & 0x0F) as usize;
-                        let ram_size = self.ram_total_size();
-                        if ram_size == 0 {
+
+                        if bank_count == 0 {
                             return 0xFF;
                         }
-                        let raw_index = ram_bank * 0x2000 + addr_in_window;
-                        let sram_index = raw_index % ram_size;
+                        
+                        let addr_in_window: usize = (addr - 0xA000) as usize;
+                        let selected_bank: usize = (state.ram_bank & 0x0F) as usize;
+                        let ram_bank = selected_bank % bank_count;
+                        let sram_index = (ram_bank * 0x2000) + addr_in_window;
                         
                         self.sram[sram_index]
                         
@@ -523,6 +531,7 @@ impl<'a> MMU<'a> {
 
     fn mbc_write(&mut self, addr: u16, value: u8) {
          // MBC0
+        let bank_count = self.ram_bank_count();
         match self.mbc {
             Mbc::None => { // MBC0
                 // Ignore
@@ -546,12 +555,18 @@ impl<'a> MMU<'a> {
                     },
                     0xA000 ..= 0xBFFF => {
                         if !state.ram_enable {return;}
-                        let ram_exists = self.rom.data[0x0149] != 0;
-                        if ram_exists && state.ram_enable { 
-                            let mem_pos = (addr - 0xA000) as usize;
-                            self.sram[mem_pos] = value;
-                            self.is_sram_modified = true;
-                        }
+                        if bank_count == 0 {return;}
+
+                        let addr_in_window = (addr - 0xA000) as usize;
+                        let selected_bank = if state.mode == 0 {
+                            0
+                        } else {
+                            (state.bank_high2 & 0b11) as usize
+                        };
+                        let ram_bank = selected_bank % bank_count;
+                        let sram_index = ram_bank * 0x2000 + addr_in_window;
+                        self.sram[sram_index] = value;
+                        self.is_sram_modified = true;
                     },
                     _ => {
                        panic!("MBC_WRITE: Mbc1 unmapped write area");
@@ -626,9 +641,12 @@ impl<'a> MMU<'a> {
                         if !state.ram_enable {return;}
                         match state.ram_or_rtc_sel {
                             0x0..=0x7  => { // Write RAM Bank
+                                if bank_count == 0 {return;}
                                 let addr_in_window: usize = (addr - 0xA000) as usize;
-                                let ram_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let selected_bank: usize = (state.ram_or_rtc_sel & 0b111) as usize; // (0..7)
+                                let ram_bank = selected_bank % bank_count;
                                 let sram_index: usize = (ram_bank * 0x2000) + addr_in_window;
+
                                 self.sram[sram_index] = value;
                                 self.is_sram_modified = true;
                             },
@@ -678,20 +696,15 @@ impl<'a> MMU<'a> {
                     },
                     0xA000 ..= 0xBFFF => {
                         if !state.ram_enable {return;}
-                        let ram_exists = self.rom.data[0x0149] != 0;
-                        if ram_exists && state.ram_enable { 
+                        if bank_count == 0 {return;}
+                        
                             let addr_in_window = (addr - 0xA000) as usize;
-                            let ram_bank = (state.ram_bank & 0x0F) as usize;
+                            let selected_bank = (state.ram_bank & 0x0F) as usize;
+                            let ram_bank = selected_bank % bank_count;
+                            let sram_index = ram_bank * 0x2000 + addr_in_window;
                             
-                            let ram_size = self.ram_total_size();
-                            if ram_size == 0 {
-                                return;
-                            }
-                            let raw_index = ram_bank * 0x2000 + addr_in_window;
-                            let sram_index = raw_index % ram_size;
                             self.sram[sram_index] = value;
                             self.is_sram_modified = true;
-                        }
                     },
                     _ => {
                        panic!("MBC_WRITE: Mbc5 unmapped write area");

@@ -90,7 +90,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>>{
     // });
 
     let mut window = Window::new(
-        "Test - ESC to exit",
+        "GB_EMU - press ESC to exit",
         WIDTH,
         HEIGHT,
         WindowOptions {
